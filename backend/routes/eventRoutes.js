@@ -13,6 +13,13 @@ const {
   deleteEvent,
   removeParticipant,
 } = require('../controllers/eventController');
+const {
+  applyVolunteer,
+  listRegistrations,
+  reviewVolunteer,
+  markAttendance,
+  exportCsv,
+} = require('../controllers/registrationController');
 const { protect, optionalAuth, authorize } = require('../middleware/authMiddleware');
 const validate = require('../middleware/validate');
 const { EVENT_CATEGORIES } = require('../utils/constants');
@@ -74,6 +81,27 @@ router.delete(
   [idParam('eventId'), idParam('participantId')],
   validate,
   removeParticipant
+);
+
+// Volunteers and attendance
+router.post('/:id/volunteer', protect, authorize('volunteer'), [idParam('id')], validate, applyVolunteer);
+router.get('/:id/registrations', protect, authorize('core', 'admin'), [idParam('id')], validate, listRegistrations);
+router.get('/:id/attendees.csv', protect, authorize('core', 'admin'), [idParam('id')], validate, exportCsv);
+router.patch(
+  '/:id/registrations/:userId/review',
+  protect,
+  authorize('core', 'admin'),
+  [idParam('id'), idParam('userId'), body('status').isIn(['confirmed', 'rejected']).withMessage('Status must be confirmed or rejected')],
+  validate,
+  reviewVolunteer
+);
+router.patch(
+  '/:id/registrations/:userId/attendance',
+  protect,
+  authorize('core', 'admin'),
+  [idParam('id'), idParam('userId'), body('attended').isBoolean().withMessage('attended must be true or false').toBoolean()],
+  validate,
+  markAttendance
 );
 
 module.exports = router;

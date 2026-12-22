@@ -175,12 +175,12 @@ const joinEvent = asyncHandler(async (req, res) => {
 // DELETE /api/events/:id/registration  (leave an event)
 const leaveEvent = asyncHandler(async (req, res) => {
   const reg = await Registration.findOneAndUpdate(
-    { event: req.params.id, user: req.user._id, status: 'confirmed' },
+    { event: req.params.id, user: req.user._id, status: { $in: ['confirmed', 'pending'] } },
     { status: 'cancelled' }
   );
   if (!reg) return res.status(404).json({ message: 'You are not registered for this event' });
 
-  if (reg.type === 'participant') await releaseSeat(req.params.id);
+  if (reg.type === 'participant' && reg.status === 'confirmed') await releaseSeat(req.params.id);
   res.status(200).json({ message: 'You have left the event' });
 });
 
@@ -200,7 +200,7 @@ const getManagedEvents = asyncHandler(async (req, res) => {
 
 const getJoinedEvents = asyncHandler(async (req, res) => {
   await completeFinishedEvents();
-  const regs = await Registration.find({ user: req.user._id, status: 'confirmed' }).lean();
+  const regs = await Registration.find({ user: req.user._id, status: { $in: ['confirmed', 'pending'] } }).lean();
   const events = await populateEvent(
     Event.find({ _id: { $in: regs.map((r) => r.event) } }).sort({ date: 1 })
   );
