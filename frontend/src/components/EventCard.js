@@ -6,7 +6,7 @@ export function categoryClass(category) {
 }
 
 // action: optional node rendered at the bottom (Join / Leave buttons)
-export default function EventCard({ event, action }) {
+export default function EventCard({ event, action, showOrganiser = false }) {
   const id = event._id || event.id;
   const full = (event.seatsLeft ?? 1) <= 0;
 
@@ -23,6 +23,11 @@ export default function EventCard({ event, action }) {
           <span className={`status-pill status-${event.status}`}>{event.status}</span>
         )}
       </div>
+      {showOrganiser && event.createdBy?.name && (
+        <p className="organiser-line">
+          <span>Organiser:</span> {event.createdBy.name}
+        </p>
+      )}
       <p>
         <span>Date:</span> {formatEventDate(event.date)}
       </p>

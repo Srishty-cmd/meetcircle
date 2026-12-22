@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import api from "../api/client";
+import { useAuth } from "../context/AuthContext";
 import { getErrorMessage } from "../utils/format";
+import AdminOverview from "../components/AdminOverview";
 import EventCard from "../components/EventCard";
 import Alert from "../components/Alert";
 import Spinner from "../components/Spinner";
@@ -10,6 +12,10 @@ const FILTERS = ["all", "draft", "published", "completed", "cancelled"];
 
 export default function DashboardPage() {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const isAdmin = user?.role === "admin";
+  const [organiser, setOrganiser] = useState("all");
+  const [onlyPending, setOnlyPending] = useState(false);
   const [events, setEvents] = useState([]);
   const [filter, setFilter] = useState("all");
   const [loading, setLoading] = useState(true);
@@ -45,7 +51,16 @@ export default function DashboardPage() {
 
   const setStatus = (id, status, text) => run(() => api.put(`/api/events/${id}`, { status }), text);
 
-  const shown = filter === "all" ? events : events.filter((e) => e.status === filter);
+  const organisers = Array.from(
+    new Map(events.filter((e) => e.createdBy?._id).map((e) => [e.createdBy._id, e.createdBy.name])).entries()
+  ).sort((a, b) => a[1].localeCompare(b[1]));
+
+  const shown = events.filter(
+    (e) =>
+      (filter === "all" || e.status === filter) &&
+      (!isAdmin || organiser === "all" || e.createdBy?._id === organiser) &&
+      (!onlyPending || e.pendingVolunteers > 0)
+  );
 
   const actions = (e) => {
     const id = e._id;
@@ -80,7 +95,8 @@ export default function DashboardPage() {
 
   return (
     <section className="page-section">
-      <h2 className="page-title">Dashboard</h2>
+      <h2 className="page-title">{isAdmin ? "Admin dashboard" : "Dashboard"}</h2>
+      {isAdmin && <AdminOverview pendingActive={onlyPending} onTogglePending={() => setOnlyPending((v) => !v)} />}
       <div className="dashboard-next-step">
         <p>Plan an event with the AI assistant: timelines, requirements and saved prep in one place.</p>
         <button type="button" className="dashboard-next-step-btn" onClick={() => navigate("/event-prep")}>
@@ -94,6 +110,17 @@ export default function DashboardPage() {
             <option key={f} value={f}>{f === "all" ? "All statuses" : f}</option>
           ))}
         </select>
+        {isAdmin && (
+          <>
+            <label htmlFor="organiser-filter">Organiser</label>
+            <select id="organiser-filter" value={organiser} onChange={(e) => setOrganiser(e.target.value)}>
+              <option value="all">All organisers</option>
+              {organisers.map(([id, name]) => (
+                <option key={id} value={id}>{name}</option>
+              ))}
+            </select>
+          </>
+        )}
         <Link to="/create" style={{ marginLeft: "auto" }}><button className="btn-plain" type="button">New event</button></Link>
       </div>
       <Alert type={message?.type}>{message?.text}</Alert>
@@ -106,7 +133,7 @@ export default function DashboardPage() {
       ) : (
         <div className="event-grid">
           {shown.map((e) => (
-            <EventCard key={e._id} event={e} action={actions(e)} />
+            <EventCard key={e._id} event={e} action={actions(e)} showOrganiser={isAdmin} />
           ))}
         </div>
       )}

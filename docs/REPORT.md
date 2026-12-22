@@ -56,7 +56,7 @@ Not included: online payments, ticketing with QR codes, native mobile apps, emai
 | Participant | Default after registration | Browse events, register, leave, chat in joined events |
 | Volunteer | Promoted by admin | Apply to volunteer; see event plans for approved events |
 | Core member | Promoted by admin | Create and manage own events, review volunteers, mark attendance, export CSV, moderate chat, use the AI planner |
-| Admin | Created with a seed script | Everything, plus changing roles |
+| Admin | Created with a seed script | Everything, plus changing roles and an overview dashboard |
 
 ### 4.2 Functional requirements
 
@@ -77,6 +77,7 @@ Not included: online payments, ticketing with QR codes, native mobile apps, emai
 | FR13 | Core members and admins can generate and save an event plan with an AI assistant, and link it to their event. Approved volunteers can read linked plans. |
 | FR14 | Users receive in-app notifications for volunteer applications and decisions, event cancellation, and removal from an event. |
 | FR15 | Any published event can be downloaded as a calendar (.ics) file. |
+| FR16 | Admins see a dashboard overview (user, event, seat and volunteer numbers), every organiser's events with an organiser filter, and can filter to events with pending volunteer applications. |
 
 ### 4.3 Non-functional requirements
 
@@ -167,7 +168,7 @@ A React single-page application talks to an Express REST API over HTTPS and to a
 - Automated API tests with Jest and Supertest run against a separate test database (`meetcircle-test`). The test setup refuses to run against any database whose name does not end in `test`.
 - Socket tests use a real Socket.IO client against a real server.
 - Frontend helper functions have unit tests.
-- Result at the time of writing: **81 backend tests and 8 frontend tests, all passing.**
+- Result at the time of writing: **86 backend tests and 8 frontend tests, all passing.**
 
 ### 7.2 Test cases
 The full table of backend test cases is in **Appendix A**.
@@ -330,3 +331,11 @@ MeetCircle replaces scattered tools with one secure platform for running communi
 | TC80 | Calendar download returns a valid .ics file for a published event, with special characters escaped | Pass |
 | TC81 | Calendar download hides drafts and rejects bad ids | Pass |
 
+### Admin dashboard
+| ID | Test case | Result |
+|---|---|---|
+| TC82 | Admin stats is for admins only | Pass |
+| TC83 | Admin stats starts with zero events and counts users by role | Pass |
+| TC84 | Admin stats counts events, seats, registrations and volunteer applications | Pass |
+| TC85 | Admin stats lists the busiest organisers first | Pass |
+| TC86 | Dashboard scope shows the admin every organiser's events with the organiser name | Pass |

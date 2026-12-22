@@ -14,6 +14,7 @@ A community events platform. Organisers publish events, people register for seat
 - **Volunteers**: volunteers apply to an event, the organiser approves or rejects, marks attendance and exports a CSV.
 - **Event group chat**: one chat per event, created automatically. Real-time over authenticated WebSockets, members only, file sharing (JPG, PNG, GIF, MP4, PDF), moderation by the organiser, and a video room.
 - **Notifications**: a bell in the navbar tells people when a volunteer application arrives or is decided, when an event they joined is cancelled, or when they are removed. It refreshes every 30 seconds.
+- **Admin dashboard**: admins get an overview (users by role, events by status, seats filled, waiting volunteer applications, top organisers), see every organiser's events with an organiser label and filter, and can narrow the list to events with pending volunteers. Core members see only their own events.
 - **Add to calendar**: every published event has a `.ics` download that works in Google, Apple and Outlook calendars.
 - **Event Prep**: an AI assistant that drafts a planning checklist (needs an OpenAI key; without one it returns a clearly labelled static template). Plans can be saved and linked to an event.
 
@@ -31,6 +32,7 @@ A community events platform. Organisers publish events, people register for seat
 | Event Prep (view) | | linked events only | own plans and linked events | all |
 | Event Prep (create AI plan) | | | yes | yes |
 | Change user roles | | | | yes |
+| Dashboard | | | own events | all events, overview numbers, organiser filter |
 
 ## Tech stack
 
@@ -106,7 +108,7 @@ Demo accounts are `core@`, `volunteer@`, `asha@`, `ravi@`, `meera@` with the dom
 cd backend && npm test
 ```
 
-81 tests cover authentication, role checks, event rules, seat limits including simultaneous requests, volunteers, chat access (REST and sockets), file upload safety and Event Prep visibility, notifications and the calendar file. They run against a separate database, `meetcircle-test` on local MongoDB, or set `MONGO_URI_TEST`. The test setup refuses any database whose name does not end in `test`, and the development database is never touched.
+86 tests cover authentication, role checks, event rules, seat limits including simultaneous requests, volunteers, chat access (REST and sockets), file upload safety and Event Prep visibility, notifications and the calendar file. They run against a separate database, `meetcircle-test` on local MongoDB, or set `MONGO_URI_TEST`. The test setup refuses any database whose name does not end in `test`, and the development database is never touched.
 
 ## API overview
 
@@ -115,7 +117,7 @@ All routes are under `/api`. Routes marked 🔒 need `Authorization: Bearer <tok
 | Area | Routes |
 |---|---|
 | Auth | `POST /auth/register`, `POST /auth/login`, 🔒 `GET /auth/me`, 🔒 `PUT /auth/password` |
-| Admin | 🔒 `GET /admin/users`, 🔒 `PATCH /admin/users/:id/role` |
+| Admin | 🔒 `GET /admin/stats`, 🔒 `GET /admin/users`, 🔒 `PATCH /admin/users/:id/role` |
 | Events | `GET /events`, `GET /events/:id`, 🔒 `POST /events/create`, 🔒 `PUT /events/:id`, 🔒 `DELETE /events/:id`, 🔒 `GET /events/managed` |
 | Registration | 🔒 `POST /events/join/:eventId`, 🔒 `DELETE /events/:id/registration`, 🔒 `GET /events/my-events`, 🔒 `GET /events/joined-events` |
 | Volunteers | 🔒 `POST /events/:id/volunteer`, 🔒 `GET /events/:id/registrations`, 🔒 `PATCH /events/:id/registrations/:userId/review`, 🔒 `PATCH /events/:id/registrations/:userId/attendance`, 🔒 `GET /events/:id/attendees.csv` |

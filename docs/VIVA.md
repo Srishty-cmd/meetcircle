@@ -3,7 +3,7 @@
 Read this twice and be able to say each answer in your own words. Examiners respect honest answers more than memorised ones.
 
 ## 1. The 60-second pitch
-"MeetCircle is a MERN web app for running community events. Organisers publish events with a fixed number of seats, people register without overbooking, volunteers apply and are approved, and every event gets a private real-time chat. There are four roles, and every permission is checked on the server. The project has 81 automated backend tests."
+"MeetCircle is a MERN web app for running community events. Organisers publish events with a fixed number of seats, people register without overbooking, volunteers apply and are approved, and every event gets a private real-time chat. There are four roles, and every permission is checked on the server. The project has 86 automated backend tests."
 
 ## 2. Demo order (5 minutes)
 1. Log in as the admin and show Users: promote someone to core.
@@ -76,7 +76,7 @@ Prepare the data beforehand with `npm run seed:demo` (accounts `core@`, `volunte
 
 ## 6. Numbers to remember
 - 4 roles, 7 data collections
-- 81 backend tests, 8 frontend tests, all passing
+- 86 backend tests, 8 frontend tests, all passing
 - 9 diagrams in `docs/flowcharts.html`
 - Rate limits: 20 login attempts per 15 minutes; 8 chat messages per 10 seconds; 20 AI requests per hour
 - Chat message limit 2000 characters; file types JPG, PNG, GIF, MP4, PDF
