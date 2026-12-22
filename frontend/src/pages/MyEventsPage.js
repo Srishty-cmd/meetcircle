@@ -53,11 +53,19 @@ export default function MyEventsPage() {
           key={e._id}
           event={e}
           action={
-            canLeave && (
-              <button onClick={() => leave(e._id)} disabled={busyId === e._id}>
-                {busyId === e._id ? "Leaving..." : "Leave"}
-              </button>
-            )
+            <>
+              {e.myRegistrationStatus === "pending" && (
+                <p><span className="status-pill status-draft" style={{ marginLeft: 0 }}>Volunteer application pending</span></p>
+              )}
+              {e.myRegistrationType === "volunteer" && e.myRegistrationStatus === "confirmed" && (
+                <p><span className="status-pill status-published" style={{ marginLeft: 0 }}>Volunteer</span></p>
+              )}
+              {canLeave && (
+                <button onClick={() => leave(e._id)} disabled={busyId === e._id}>
+                  {busyId === e._id ? "Leaving..." : e.myRegistrationStatus === "pending" ? "Withdraw" : "Leave"}
+                </button>
+              )}
+            </>
           }
         />
       ))}

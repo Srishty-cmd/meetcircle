@@ -12,6 +12,23 @@ backend/  config/ models/ routes/ controllers/ services/ middleware/ utils/ scri
 frontend/src/  api/ context/ components/ pages/ routes/ styles/
 ```
 
+## Progress
+
+| Phase | Status |
+|---|---|
+| 0 Foundation | Done |
+| 1 Auth, roles, admin | Done |
+| 2 Events and registrations | Done |
+| 3 Frontend restructure | Done |
+| 4 Volunteer workflow | Done |
+| 5 Secure chat | Next |
+| 6 AI prep | Todo |
+| 7 Tests and docs | Todo |
+| 8 Extras | Optional |
+| 9 Deploy and report | Todo |
+
+Work happens on the `refactor` branch; commits are pushed after every 5 changed files and at the end of each phase.
+
 ---
 
 ## Phase 0 – Foundation and cleanup

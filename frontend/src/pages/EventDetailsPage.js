@@ -5,6 +5,7 @@ import { useAuth } from "../context/AuthContext";
 import { formatEventDate, getErrorMessage } from "../utils/format";
 import { categoryClass } from "../components/EventCard";
 import Alert from "../components/Alert";
+import RegistrationsPanel from "../components/RegistrationsPanel";
 import Spinner from "../components/Spinner";
 
 export default function EventDetailsPage() {
@@ -60,7 +61,8 @@ export default function EventDetailsPage() {
 
   const creatorId = event.createdBy?._id || event.createdBy;
   const canManage = user && (user.role === "admin" || (user.role === "core" && String(creatorId) === String(user.id)));
-  const joined = event.myRegistrationStatus === "confirmed";
+  const myStatus = event.myRegistrationStatus === "cancelled" || event.myRegistrationStatus === "rejected" ? null : event.myRegistrationStatus;
+  const joined = myStatus === "confirmed";
   const full = event.seatsLeft <= 0;
   const open = event.status === "published";
 
@@ -88,17 +90,43 @@ export default function EventDetailsPage() {
 
         <div className="detail-actions">
           {!user && open && <button className="btn-plain" onClick={() => navigate("/login", { state: { from: `/events/${id}` } })}>Log in to join</button>}
-          {user && open && !joined && (
+          {user && open && !myStatus && user.role !== "volunteer" && (
             <button className="btn-plain" disabled={busy || full}
               onClick={() => run(() => api.post(`/api/events/join/${id}`), "You joined the event.")}>
               {full ? "Event is full" : busy ? "Joining..." : "Join event"}
             </button>
           )}
-          {user && joined && (
-            <button className="btn-plain secondary" disabled={busy}
-              onClick={() => window.confirm("Leave this event?") && run(() => api.delete(`/api/events/${id}/registration`), "You left the event.")}>
-              Leave event
-            </button>
+          {user && open && !myStatus && user.role === "volunteer" && (
+            <>
+              <button className="btn-plain" disabled={busy || full}
+                onClick={() => run(() => api.post(`/api/events/join/${id}`), "You joined the event.")}>
+                {full ? "Event is full" : "Join as participant"}
+              </button>
+              <button className="btn-plain secondary" disabled={busy}
+                onClick={() => run(() => api.post(`/api/events/${id}/volunteer`), "Application sent. The organiser will review it.")}>
+                Volunteer for this event
+              </button>
+            </>
+          )}
+          {myStatus === "pending" && (
+            <>
+              <span className="status-pill status-draft">Volunteer application pending</span>
+              <button className="btn-plain secondary" disabled={busy}
+                onClick={() => run(() => api.delete(`/api/events/${id}/registration`), "Application withdrawn.")}>
+                Withdraw
+              </button>
+            </>
+          )}
+          {joined && (
+            <>
+              <span className="status-pill status-published">
+                {event.myRegistrationType === "volunteer" ? "You are a volunteer" : "You are registered"}
+              </span>
+              <button className="btn-plain secondary" disabled={busy}
+                onClick={() => window.confirm("Leave this event?") && run(() => api.delete(`/api/events/${id}/registration`), "You left the event.")}>
+                Leave event
+              </button>
+            </>
           )}
           {!open && <span className="page-subtitle" style={{ margin: 0 }}>Registration is closed ({event.status}).</span>}
           {canManage && ["draft", "published"].includes(event.status) && (
@@ -113,29 +141,7 @@ export default function EventDetailsPage() {
         </div>
       </div>
 
-      {canManage && (
-        <div className="detail-card" style={{ marginTop: "20px" }}>
-          <h3 style={{ marginTop: 0 }}>Registered ({event.participants.length})</h3>
-          {event.participants.length === 0 ? (
-            <p className="empty-text">Nobody has registered yet.</p>
-          ) : (
-            <ul className="people-list">
-              {event.participants.map((p) => (
-                <li key={p._id}>
-                  <div>
-                    {p.name}
-                    <small>{p.email} · {p.role}</small>
-                  </div>
-                  <button type="button" className="btn-plain danger" disabled={busy}
-                    onClick={() => window.confirm(`Remove ${p.name}?`) && run(() => api.delete(`/api/events/${id}/participants/${p._id}`), "Participant removed.")}>
-                    Remove
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
+      {canManage && <RegistrationsPanel eventId={id} onChanged={load} />}
     </section>
   );
 }

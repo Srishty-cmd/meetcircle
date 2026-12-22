@@ -12,7 +12,6 @@ export default function DashboardPage() {
   const navigate = useNavigate();
   const [events, setEvents] = useState([]);
   const [filter, setFilter] = useState("all");
-  const [openId, setOpenId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [message, setMessage] = useState(null);
@@ -58,8 +57,8 @@ export default function DashboardPage() {
           {editable && (
             <button type="button" className="btn-dashboard btn-dashboard-edit" onClick={() => navigate(`/events/${id}/edit`)}>Edit</button>
           )}
-          <button type="button" className="btn-dashboard btn-dashboard-view" onClick={() => setOpenId(openId === id ? null : id)}>
-            {openId === id ? "Hide people" : `People (${e.participants.length})`}
+          <button type="button" className="btn-dashboard btn-dashboard-view" onClick={() => navigate(`/events/${id}`)}>
+            People ({e.participants.length}){e.pendingVolunteers > 0 ? ` · ${e.pendingVolunteers} pending` : ""}
           </button>
           {e.status === "draft" && (
             <button type="button" className="btn-dashboard btn-dashboard-edit" onClick={() => setStatus(id, "published", "Event published.")}>Publish</button>
@@ -75,25 +74,6 @@ export default function DashboardPage() {
             Delete
           </button>
         </div>
-        {openId === id && (
-          <div className="dashboard-detail">
-            {e.participants.length === 0 ? (
-              <p className="empty-text">Nobody has registered yet.</p>
-            ) : (
-              <ul className="people-list">
-                {e.participants.map((p) => (
-                  <li key={p._id}>
-                    <div>{p.name}<small>{p.email} · {p.role}</small></div>
-                    <button type="button" className="btn-dashboard btn-dashboard-delete"
-                      onClick={() => window.confirm(`Remove ${p.name}?`) && run(() => api.delete(`/api/events/${id}/participants/${p._id}`), "Participant removed.")}>
-                      Remove
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
       </>
     );
   };
