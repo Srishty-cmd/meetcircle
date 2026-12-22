@@ -4,6 +4,7 @@ A community events platform. Organisers publish events, people register for seat
 
 - Project plan and phases: [PLAN.md](PLAN.md)
 - Architecture and workflow diagrams: open [docs/flowcharts.html](docs/flowcharts.html) in a browser
+- Project report (BCA): [docs/REPORT.md](docs/REPORT.md). Viva preparation: [docs/VIVA.md](docs/VIVA.md)
 
 ## Features
 

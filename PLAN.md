@@ -25,7 +25,7 @@ frontend/src/  api/ context/ components/ pages/ routes/ styles/
 | 6 AI prep | Done |
 | 7 Tests and docs | Done |
 | 8 Extras | Partly done (notifications, calendar). Email, feedback, forgot-password left as future scope |
-| 9 Deploy and report | Todo |
+| 9 Deploy and report | Report and viva material done; deployment not started (by choice) |
 
 Work happens on the `refactor` branch; commits are pushed after every 5 changed files and at the end of each phase.
 
