@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import axios from "axios";
 import Home from "./Home";
@@ -8,6 +8,7 @@ import Groups from "./Groups";
 import AdminUsers from "./AdminUsers";
 import { API_BASE, getStoredToken } from "./api/client";
 import { useAuth } from "./context/AuthContext";
+import { EVENT_CATEGORIES } from "./constants";
 
 const PATH_TO_PAGE = {
   "/": "landing",
@@ -81,6 +82,8 @@ function App() {
   const [events, setEvents] = useState([]);
   const [loadingEvents, setLoadingEvents] = useState(true);
   const [eventsError, setEventsError] = useState("");
+  const [eventSearch, setEventSearch] = useState("");
+  const [eventCategory, setEventCategory] = useState("");
 
   const [joinedEventIds, setJoinedEventIds] = useState([]);
   const [joinMessage, setJoinMessage] = useState(null);
@@ -126,7 +129,8 @@ function App() {
     title: "",
     date: "",
     location: "",
-    category: "",
+    category: EVENT_CATEGORIES[0],
+    capacity: "50",
     description: "",
   });
 
@@ -143,21 +147,27 @@ function App() {
   const [dashboardSaving, setDashboardSaving] = useState(false);
   const [dashboardMessage, setDashboardMessage] = useState(null);
 
-  // ✅ Fetch events from backend
-  useEffect(() => {
-    axios
-      .get(`${API_BASE}/api/events`)
-      .then((res) => {
-        setEvents(res.data);
-        setLoadingEvents(false);
-      })
-      .catch((err) => {
-        setEventsError(
-          getErrorMessage(err, "Failed to load events. Check backend/MongoDB.")
-        );
-        setLoadingEvents(false);
+  // Fetch events from the backend (re-runs when the search or category changes)
+  const loadEvents = useCallback(async () => {
+    try {
+      const res = await axios.get(`${API_BASE}/api/events`, {
+        params: { q: eventSearch || undefined, category: eventCategory || undefined },
       });
-  }, []);
+      setEvents(res.data);
+      setEventsError("");
+    } catch (err) {
+      setEventsError(
+        getErrorMessage(err, "Failed to load events. Check backend/MongoDB.")
+      );
+    } finally {
+      setLoadingEvents(false);
+    }
+  }, [eventSearch, eventCategory]);
+
+  useEffect(() => {
+    const timer = setTimeout(loadEvents, 250);
+    return () => clearTimeout(timer);
+  }, [loadEvents]);
 
   // ✅ Join event
   const handleJoin = async (id) => {
@@ -177,13 +187,32 @@ function App() {
       });
       setJoinedEventIds((prev) => [...prev, id]);
 
-      // Refresh events so the dashboard participant lists update instantly
-      const evRes = await axios.get(`${API_BASE}/api/events`);
-      setEvents(evRes.data);
+      // Refresh events so seat counts and dashboard lists update instantly
+      await loadEvents();
 
       setJoinMessage({ type: "success", text: "Successfully joined the event!" });
     } catch (err) {
       setJoinMessage({ type: "error", text: getErrorMessage(err, "Failed to join event.") });
+    } finally {
+      setLoadingJoinId(null);
+      setTimeout(() => setJoinMessage(null), 3500);
+    }
+  };
+
+  const handleLeave = async (id) => {
+    const token = getStoredToken();
+    if (!token) return;
+    if (!window.confirm("Leave this event?")) return;
+    setLoadingJoinId(id);
+    try {
+      await axios.delete(`${API_BASE}/api/events/${id}/registration`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      setJoinedEventIds((prev) => prev.filter((x) => x !== id));
+      await loadEvents();
+      setJoinMessage({ type: "success", text: "You left the event." });
+    } catch (err) {
+      setJoinMessage({ type: "error", text: getErrorMessage(err, "Failed to leave event.") });
     } finally {
       setLoadingJoinId(null);
       setTimeout(() => setJoinMessage(null), 3500);
@@ -289,7 +318,7 @@ function App() {
     try {
       await axios.post(
         `${API_BASE}/api/events/create`,
-        createForm,
+        { ...createForm, capacity: Number(createForm.capacity) || 50 },
         {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -303,15 +332,12 @@ function App() {
         title: "",
         date: "",
         location: "",
-        category: "",
+        category: EVENT_CATEGORIES[0],
+        capacity: "50",
         description: "",
       });
 
-      // refresh events
-      const res = await axios.get(
-        `${API_BASE}/api/events`
-      );
-      setEvents(res.data);
+      await loadEvents();
       navigate("/dashboard");
     } catch (err) {
       setCreateMessage({ type: "error", text: getErrorMessage(err, "Error creating event.") });
@@ -333,32 +359,45 @@ function App() {
             {joinMessage.text}
           </div>
         )}
-        {events.map((e) => (
-          <div key={e._id || e.id} className="event-card">
-            <h3>{e.title}</h3>
-            <div className="card-badges">
-              <span className={`badge badge-${e.category ? e.category.toLowerCase().replace(/\s+/g, '-') : 'other'}`}>
-                {e.category || 'Other'}
-              </span>
+        {events.length === 0 && (
+          <p className="empty-text" style={{ gridColumn: "1 / -1" }}>
+            No events match. Try a different search or category.
+          </p>
+        )}
+        {events.map((e) => {
+          const eid = e._id || e.id;
+          const joined = joinedEventIds.includes(eid);
+          const busy = loadingJoinId === eid;
+          const full = (e.seatsLeft ?? 1) <= 0;
+          return (
+            <div key={eid} className="event-card">
+              <h3>{e.title}</h3>
+              <div className="card-badges">
+                <span className={`badge badge-${e.category ? e.category.toLowerCase().replace(/\s+/g, '-') : 'other'}`}>
+                  {e.category || 'Other'}
+                </span>
+              </div>
+              <p>
+                <span>Date:</span> {formatEventDate(e.date)}
+              </p>
+              <p>
+                <span>Location:</span> {e.location}
+              </p>
+              <p>
+                <span>Seats:</span> {full ? "Full" : `${e.seatsLeft} of ${e.capacity} left`}
+              </p>
+              {joined ? (
+                <button onClick={() => handleLeave(eid)} disabled={busy}>
+                  {busy ? "Leaving..." : "Leave"}
+                </button>
+              ) : (
+                <button onClick={() => handleJoin(eid)} disabled={busy || full}>
+                  {busy ? "Joining..." : full ? "Full" : "Join"}
+                </button>
+              )}
             </div>
-            <p>
-              <span>Date:</span> {e.date}
-            </p>
-            <p>
-              <span>Location:</span> {e.location}
-            </p>
-            <button
-              onClick={() => handleJoin(e._id || e.id)}
-              disabled={loadingJoinId === (e._id || e.id) || joinedEventIds.includes(e._id || e.id)}
-            >
-              {loadingJoinId === (e._id || e.id)
-                ? "Joining..."
-                : joinedEventIds.includes(e._id || e.id)
-                  ? "Joined"
-                  : "Join"}
-            </button>
-          </div>
-        ))}
+          );
+        })}
       </div>
     );
   };
@@ -366,6 +405,27 @@ function App() {
   const renderHome = () => (
     <section className="page-section home-page">
       <Home />
+      <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", margin: "0 0 16px" }}>
+        <input
+          aria-label="Search events"
+          placeholder="Search by title, place or description"
+          value={eventSearch}
+          onChange={(e) => setEventSearch(e.target.value)}
+          style={{ flex: "1 1 240px" }}
+        />
+        <select
+          aria-label="Filter by category"
+          value={eventCategory}
+          onChange={(e) => setEventCategory(e.target.value)}
+        >
+          <option value="">All categories</option>
+          {EVENT_CATEGORIES.map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+        </select>
+      </div>
       {renderEvents()}
     </section>
   );
@@ -558,16 +618,25 @@ function App() {
             }
           />
           <label htmlFor="category">Category</label>
-          <input
+          <select
             id="category"
-            placeholder="Category"
             value={createForm.category}
-            onChange={(e) =>
-              setCreateForm({
-                ...createForm,
-                category: e.target.value,
-              })
-            }
+            onChange={(e) => setCreateForm({ ...createForm, category: e.target.value })}
+          >
+            {EVENT_CATEGORIES.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+          <label htmlFor="capacity">Capacity (seats)</label>
+          <input
+            id="capacity"
+            type="number"
+            min="1"
+            max="10000"
+            value={createForm.capacity}
+            onChange={(e) => setCreateForm({ ...createForm, capacity: e.target.value })}
           />
           <label htmlFor="description">Description</label>
           <textarea
@@ -671,7 +740,8 @@ function App() {
         description: ev.description || "",
         date: toDateInputValue(ev.date),
         location: ev.location || "",
-        category: ev.category || "",
+        category: ev.category || EVENT_CATEGORIES[0],
+        capacity: String(ev.capacity || 100),
       });
       setDashboardMessage(null);
     };
@@ -687,12 +757,12 @@ function App() {
       setDashboardSaving(true);
       setDashboardMessage(null);
       try {
-        const { _id, ...body } = dashboardEdit;
+        const { _id, ...rest } = dashboardEdit;
+        const body = { ...rest, capacity: Number(rest.capacity) };
         await axios.put(`${API_BASE}/api/events/${_id}`, body, {
           headers: { Authorization: `Bearer ${auth}` },
         });
-        const res = await axios.get(`${API_BASE}/api/events`);
-        setEvents(res.data);
+        await loadEvents();
         setDashboardMessage({ type: "success", text: "Changes saved." });
         setDashboardEdit(null);
         setDashboardExpandedId(null);
@@ -717,8 +787,7 @@ function App() {
         await axios.delete(`${API_BASE}/api/events/${id}`, {
           headers: { Authorization: `Bearer ${auth}` },
         });
-        const res = await axios.get(`${API_BASE}/api/events`);
-        setEvents(res.data);
+        await loadEvents();
         setDashboardMessage({ type: "success", text: "Event deleted successfully." });
         setDashboardExpandedId(null);
         setDashboardEdit(null);
@@ -1010,14 +1079,29 @@ function App() {
                         required
                       />
                       <label htmlFor={`dash-cat-${id}`}>Category</label>
-                      <input
+                      <select
                         id={`dash-cat-${id}`}
                         value={dashboardEdit.category}
                         onChange={(e) =>
-                          setDashboardEdit({
-                            ...dashboardEdit,
-                            category: e.target.value,
-                          })
+                          setDashboardEdit({ ...dashboardEdit, category: e.target.value })
+                        }
+                        required
+                      >
+                        {EVENT_CATEGORIES.map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                      </select>
+                      <label htmlFor={`dash-cap-${id}`}>Capacity (seats)</label>
+                      <input
+                        id={`dash-cap-${id}`}
+                        type="number"
+                        min={Math.max(1, ev.seatsTaken || 1)}
+                        max="10000"
+                        value={dashboardEdit.capacity}
+                        onChange={(e) =>
+                          setDashboardEdit({ ...dashboardEdit, capacity: e.target.value })
                         }
                         required
                       />
