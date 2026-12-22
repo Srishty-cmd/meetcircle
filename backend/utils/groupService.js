@@ -17,7 +17,7 @@ const ensureGroupForEvent = (event) =>
         members: [event.createdBy],
       },
     },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: 'after' }
   );
 
 const addMemberToEventGroup = async (event, userId) => {
