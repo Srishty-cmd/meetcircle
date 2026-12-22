@@ -17,7 +17,7 @@ const getGroups = async (req, res) => {
 // Create a new group (Core only)
 const createGroup = async (req, res) => {
   try {
-    if (req.user.role !== 'core') {
+    if (!['core', 'admin'].includes(req.user.role)) {
       return res.status(403).json({ message: 'Only Core members can create groups' });
     }
     const { name, description } = req.body;
@@ -126,7 +126,7 @@ const uploadFileMessage = async (req, res) => {
 // Remove a participant (Core only)
 const removeMember = async (req, res) => {
   try {
-    if (req.user.role !== 'core') {
+    if (!['core', 'admin'].includes(req.user.role)) {
       return res.status(403).json({ message: 'Only Core members can remove participants' });
     }
     const { id, memberId } = req.params;
@@ -152,7 +152,7 @@ const removeMember = async (req, res) => {
 // Delete a message (Core only)
 const deleteMessage = async (req, res) => {
   try {
-    if (req.user.role !== 'core') {
+    if (!['core', 'admin'].includes(req.user.role)) {
       return res.status(403).json({ message: 'Only Core members can delete messages' });
     }
     const { id, messageId } = req.params;

@@ -20,8 +20,8 @@ const userSchema = new mongoose.Schema(
     },
     role: {
       type: String,
-      enum: ['core', 'volunteer', 'participant'],
-      default: 'volunteer',
+      enum: ['participant', 'volunteer', 'core', 'admin'],
+      default: 'participant',
     },
   },
   {

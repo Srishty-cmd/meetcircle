@@ -11,7 +11,7 @@ const getEvents = async (req, res) => {
 
 const createEvent = async (req, res) => {
   try {
-    if (req.user.role !== 'core') {
+    if (!['core', 'admin'].includes(req.user.role)) {
       return res.status(403).json({ message: 'Only Core Team members can create events' });
     }
     const { title, description, date, location, category } = req.body;
@@ -95,7 +95,7 @@ const getJoinedEvents = async (req, res) => {
 
 const updateEvent = async (req, res) => {
   try {
-    if (req.user.role !== 'core') {
+    if (!['core', 'admin'].includes(req.user.role)) {
       return res.status(403).json({ message: 'Only Core Team members can edit events' });
     }
     const { id } = req.params;
@@ -120,7 +120,7 @@ const updateEvent = async (req, res) => {
 
 const deleteEvent = async (req, res) => {
   try {
-    if (req.user.role !== 'core') {
+    if (!['core', 'admin'].includes(req.user.role)) {
       return res.status(403).json({ message: 'Only Core Team members can delete events' });
     }
     const { id } = req.params;
@@ -138,7 +138,7 @@ const deleteEvent = async (req, res) => {
 
 const removeParticipant = async (req, res) => {
   try {
-    if (req.user.role !== 'core') {
+    if (!['core', 'admin'].includes(req.user.role)) {
       return res.status(403).json({ message: 'Only Core Team members can manage participants' });
     }
     

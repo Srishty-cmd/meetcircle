@@ -33,4 +33,12 @@ const protect = async (req, res, next) => {
   }
 };
 
-module.exports = { protect };
+// Use after protect: authorize('core', 'admin') allows only those roles.
+const authorize = (...roles) => (req, res, next) => {
+  if (!req.user || !roles.includes(req.user.role)) {
+    return res.status(403).json({ message: 'You do not have permission to do that' });
+  }
+  return next();
+};
+
+module.exports = { protect, authorize };

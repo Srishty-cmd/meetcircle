@@ -250,7 +250,7 @@ async function callOpenAI(chatMessages) {
 
 const chatPrep = async (req, res) => {
   try {
-    if (req.user.role !== 'core') {
+    if (!['core', 'admin'].includes(req.user.role)) {
       return res.status(403).json({ message: 'Only Core team members are permitted to generate blueprints' });
     }
     const { eventName, eventDetails, messages = [] } = req.body;
@@ -300,7 +300,7 @@ const chatPrep = async (req, res) => {
 
 const savePrep = async (req, res) => {
   try {
-    if (req.user.role !== 'core') {
+    if (!['core', 'admin'].includes(req.user.role)) {
       return res.status(403).json({ message: 'Only Core team members are permitted to save blueprints' });
     }
     const { title, details, blueprint, linkedEventId } = req.body;
