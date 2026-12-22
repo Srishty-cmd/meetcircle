@@ -39,7 +39,7 @@ const eventFields = (isCreate) => {
     opt(body('category')).isIn(EVENT_CATEGORIES).withMessage(`Category must be one of: ${EVENT_CATEGORIES.join(', ')}`),
     opt(body('date')).isISO8601().withMessage('A valid date is required'),
     body('endDate').optional({ values: 'falsy' }).isISO8601().withMessage('End date is not valid'),
-    body('capacity').optional({ values: 'falsy' }).isInt({ min: 1, max: 10000 }).withMessage('Capacity must be 1 to 10000').toInt(),
+    body('capacity').optional({ values: 'null' }).isInt({ min: 1, max: 10000 }).withMessage('Capacity must be 1 to 10000').toInt(),
     body('status').optional().isIn(['draft', 'published', 'cancelled']).withMessage('Invalid status'),
     body('date').optional().custom((value, { req }) => {
       if (req.method === 'POST' && new Date(value) < new Date(Date.now() - DAY_MS)) {
