@@ -21,8 +21,8 @@ frontend/src/  api/ context/ components/ pages/ routes/ styles/
 | 2 Events and registrations | Done |
 | 3 Frontend restructure | Done |
 | 4 Volunteer workflow | Done |
-| 5 Secure chat | Next |
-| 6 AI prep | Todo |
+| 5 Secure chat | Done |
+| 6 AI prep | Next |
 | 7 Tests and docs | Todo |
 | 8 Extras | Optional |
 | 9 Deploy and report | Todo |
