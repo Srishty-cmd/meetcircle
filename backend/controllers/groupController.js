@@ -1,183 +1,124 @@
+const fs = require('fs');
+const path = require('path');
 const Group = require('../models/Group');
 const Message = require('../models/Message');
+const asyncHandler = require('../utils/asyncHandler');
+const { isGroupModerator } = require('../middleware/groupAccess');
+const { emitToGroup } = require('../utils/socketHub');
+const { CHAT_DIR, unlinkChatFile } = require('../utils/groupService');
 
-// Fetch all groups where user is a member or open to join
-const getGroups = async (req, res) => {
-  try {
-    const groups = await Group.find()
-      .populate('createdBy', 'name email role')
-      .populate('members', 'name email role')
-      .sort({ createdAt: -1 });
-    res.status(200).json(groups);
-  } catch (error) {
-    res.status(500).json({ message: 'Failed to fetch groups' });
+const FILE_NAME_RULE = /^[a-f0-9-]{36}\.(jpg|png|gif|mp4|pdf)$/;
+
+const toGroupJson = (group, user) => ({
+  _id: group._id,
+  name: group.name,
+  description: group.description,
+  event: group.event,
+  closed: group.closed,
+  members: group.members,
+  canModerate: isGroupModerator(group, user),
+  meetingRoom: group.meetingRoom,
+});
+
+// Groups the user belongs to (admins see all groups).
+const getGroups = asyncHandler(async (req, res) => {
+  const filter = req.user.role === 'admin' ? {} : { members: req.user._id };
+  const groups = await Group.find(filter)
+    .populate('event', 'title date status')
+    .populate('members', 'name role')
+    .sort({ updatedAt: -1 });
+  res.status(200).json(groups.map((g) => ({ ...toGroupJson(g, req.user), event: g.event })));
+});
+
+// GET /api/groups/:id/messages?before=<messageId>&limit=50   (oldest first in the result)
+const getMessages = asyncHandler(async (req, res) => {
+  const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 100);
+  const filter = { groupId: req.group._id };
+  if (req.query.before && /^[a-f0-9]{24}$/.test(req.query.before)) {
+    filter._id = { $lt: req.query.before };
   }
+  const messages = await Message.find(filter)
+    .sort({ _id: -1 })
+    .limit(limit)
+    .populate('sender', 'name email role')
+    .lean();
+  res.status(200).json(messages.reverse());
+});
+
+// File type check by content, because the browser-supplied MIME type can be faked.
+const detectFileType = (file) => {
+  const fd = fs.openSync(file, 'r');
+  const buf = Buffer.alloc(12);
+  fs.readSync(fd, buf, 0, 12, 0);
+  fs.closeSync(fd);
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image';
+  if (buf.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image';
+  if (buf.slice(0, 3).toString() === 'GIF') return 'image';
+  if (buf.slice(4, 8).toString() === 'ftyp') return 'video';
+  if (buf.slice(0, 5).toString() === '%PDF-') return 'pdf';
+  return null;
 };
 
-// Create a new group (Core only)
-const createGroup = async (req, res) => {
-  try {
-    if (!['core', 'admin'].includes(req.user.role)) {
-      return res.status(403).json({ message: 'Only Core members can create groups' });
-    }
-    const { name, description } = req.body;
-    if (!name) return res.status(400).json({ message: 'Group name is required' });
+// POST /api/groups/:id/messages/upload
+const uploadFileMessage = asyncHandler(async (req, res) => {
+  if (!req.file) return res.status(400).json({ message: 'No file uploaded' });
 
-    const newGroup = await Group.create({
-      name,
-      description,
-      createdBy: req.user._id,
-      members: [req.user._id],
-    });
-
-    await newGroup.populate('createdBy', 'name email role');
-    await newGroup.populate('members', 'name email role');
-
-    res.status(201).json(newGroup);
-  } catch (error) {
-    res.status(500).json({ message: 'Failed to create group' });
+  const stored = path.join(CHAT_DIR, req.file.filename);
+  if (req.group.closed) {
+    fs.unlink(stored, () => {});
+    return res.status(400).json({ message: 'This chat is closed' });
   }
-};
 
-// Join group (Core or Volunteer)
-const joinGroup = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const group = await Group.findById(id);
-    if (!group) return res.status(404).json({ message: 'Group not found' });
-
-    if (!group.members.some(m => m.toString() === req.user._id.toString())) {
-      group.members.push(req.user._id);
-      await group.save();
-    }
-    
-    await group.populate('createdBy', 'name email role');
-    await group.populate('members', 'name email role');
-    
-    res.status(200).json({ message: 'Joined group successfully', group });
-  } catch (error) {
-    res.status(500).json({ message: 'Failed to join group' });
+  const fileType = detectFileType(stored);
+  if (!fileType) {
+    fs.unlink(stored, () => {});
+    return res.status(400).json({ message: 'The file content does not match an allowed type (JPG, PNG, GIF, MP4, PDF).' });
   }
-};
 
-// Leave group
-const leaveGroup = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const group = await Group.findById(id);
-    if (!group) return res.status(404).json({ message: 'Group not found' });
+  const message = await Message.create({
+    groupId: req.group._id,
+    sender: req.user._id,
+    text: '',
+    fileUrl: `/api/groups/${req.group._id}/files/${req.file.filename}`,
+    fileType,
+    originalFileName: path.basename(req.file.originalname).slice(0, 120),
+  });
 
-    group.members = group.members.filter(m => m.toString() !== req.user._id.toString());
-    await group.save();
-    
-    await group.populate('createdBy', 'name email role');
-    await group.populate('members', 'name email role');
-    
-    res.status(200).json({ message: 'Left group successfully', group });
-  } catch (error) {
-    res.status(500).json({ message: 'Failed to leave group' });
+  const populated = await Message.findById(message._id).populate('sender', 'name email role').lean();
+  emitToGroup(req.group._id, 'message', populated);
+  res.status(201).json(populated);
+});
+
+// GET /api/groups/:id/files/:filename  - only members, only files that belong to this group.
+const downloadFile = asyncHandler(async (req, res) => {
+  const { filename } = req.params;
+  if (!FILE_NAME_RULE.test(filename)) return res.status(400).json({ message: 'Invalid file name' });
+
+  const owner = await Message.exists({
+    groupId: req.group._id,
+    fileUrl: `/api/groups/${req.group._id}/files/${filename}`,
+  });
+  if (!owner) return res.status(404).json({ message: 'File not found' });
+
+  res.sendFile(path.join(CHAT_DIR, filename), (err) => {
+    if (err && !res.headersSent) res.status(404).json({ message: 'File not found' });
+  });
+});
+
+// DELETE /api/groups/:id/messages/:messageId  - event owner or admin
+const deleteMessage = asyncHandler(async (req, res) => {
+  if (!isGroupModerator(req.group, req.user)) {
+    return res.status(403).json({ message: 'Only the event owner or an admin can delete messages' });
   }
-};
+  const { messageId } = req.params;
+  if (!/^[a-f0-9]{24}$/.test(messageId)) return res.status(400).json({ message: 'Invalid message id' });
 
-// Fetch messages for a specific group
-const getMessages = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const messages = await Message.find({ groupId: id }).populate('sender', 'name email role').sort({ createdAt: 1 });
-    res.status(200).json(messages);
-  } catch (error) {
-    res.status(500).json({ message: 'Failed to fetch messages' });
-  }
-};
+  const message = await Message.findOneAndDelete({ _id: messageId, groupId: req.group._id });
+  if (!message) return res.status(404).json({ message: 'Message not found in this group' });
 
-// Upload a file and create a message
-const uploadFileMessage = async (req, res) => {
-  try {
-    const { id } = req.params;
-    if (!req.file) {
-      return res.status(400).json({ message: 'No file uploaded' });
-    }
+  unlinkChatFile(message.fileUrl);
+  emitToGroup(req.group._id, 'messageDeleted', { groupId: String(req.group._id), messageId });
+  res.status(200).json({ message: 'Message deleted successfully', messageId });
+});
 
-    const { mimetype, filename, originalname } = req.file;
-    let fileType = 'none';
-    if (mimetype.startsWith('image/')) fileType = 'image';
-    else if (mimetype.startsWith('video/')) fileType = 'video';
-    else if (mimetype === 'application/pdf') fileType = 'pdf';
-
-    const fileUrl = `/uploads/${filename}`;
-
-    const newMessage = await Message.create({
-      groupId: id,
-      sender: req.user._id,
-      text: '',
-      fileUrl,
-      fileType,
-      originalFileName: originalname,
-    });
-
-    const populatedMsg = await Message.findById(newMessage._id).populate('sender', 'name email role');
-    
-    res.status(201).json(populatedMsg);
-  } catch (error) {
-    res.status(500).json({ message: 'Failed to upload file message' });
-  }
-};
-
-// Remove a participant (Core only)
-const removeMember = async (req, res) => {
-  try {
-    if (!['core', 'admin'].includes(req.user.role)) {
-      return res.status(403).json({ message: 'Only Core members can remove participants' });
-    }
-    const { id, memberId } = req.params;
-    const group = await Group.findById(id);
-    if (!group) return res.status(404).json({ message: 'Group not found' });
-
-    if (req.user._id.toString() === memberId) {
-      return res.status(400).json({ message: 'Use leave group to remove yourself' });
-    }
-
-    group.members = group.members.filter(m => m.toString() !== memberId);
-    await group.save();
-    
-    await group.populate('createdBy', 'name email role');
-    await group.populate('members', 'name email role');
-    
-    res.status(200).json({ message: 'Removed participant successfully', group });
-  } catch (error) {
-    res.status(500).json({ message: 'Failed to remove participant' });
-  }
-};
-
-// Delete a message (Core only)
-const deleteMessage = async (req, res) => {
-  try {
-    if (!['core', 'admin'].includes(req.user.role)) {
-      return res.status(403).json({ message: 'Only Core members can delete messages' });
-    }
-    const { id, messageId } = req.params;
-
-    const message = await Message.findOne({ _id: messageId, groupId: id });
-    if (!message) return res.status(404).json({ message: 'Message not found in this group' });
-
-    await Message.deleteOne({ _id: messageId });
-    
-    // In a real production app we'd also unlink the uploaded file from the file system
-    // if the message contained a fileUrl, but this is fine for now.
-
-    res.status(200).json({ message: 'Message deleted successfully', messageId });
-  } catch (error) {
-    res.status(500).json({ message: 'Failed to delete message' });
-  }
-};
-
-module.exports = {
-  getGroups,
-  createGroup,
-  joinGroup,
-  leaveGroup,
-  getMessages,
-  uploadFileMessage,
-  removeMember,
-  deleteMessage,
-};
+module.exports = { getGroups, getMessages, uploadFileMessage, downloadFile, deleteMessage };

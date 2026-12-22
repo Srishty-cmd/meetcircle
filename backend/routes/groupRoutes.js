@@ -1,49 +1,49 @@
+const crypto = require('crypto');
+const fs = require('fs');
 const express = require('express');
 const multer = require('multer');
-const path = require('path');
 const {
   getGroups,
-  createGroup,
-  joinGroup,
-  leaveGroup,
   getMessages,
   uploadFileMessage,
-  removeMember,
+  downloadFile,
   deleteMessage,
 } = require('../controllers/groupController');
 const { protect } = require('../middleware/authMiddleware');
+const { requireGroupMember } = require('../middleware/groupAccess');
+const { CHAT_DIR } = require('../utils/groupService');
 
 const router = express.Router();
 
-// Setup Multer for local storage
+fs.mkdirSync(CHAT_DIR, { recursive: true });
+
+const EXTENSIONS = {
+  'image/jpeg': '.jpg',
+  'image/png': '.png',
+  'image/gif': '.gif',
+  'video/mp4': '.mp4',
+  'application/pdf': '.pdf',
+};
+
+// Files are stored under a random name; the original name is kept only in the database.
 const storage = multer.diskStorage({
-  destination: function (req, file, cb) {
-    cb(null, path.join(__dirname, '../uploads/'));
-  },
-  filename: function (req, file, cb) {
-    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-    cb(null, uniqueSuffix + '-' + file.originalname.replace(/\s+/g, '_'));
-  }
+  destination: (req, file, cb) => cb(null, CHAT_DIR),
+  filename: (req, file, cb) => cb(null, `${crypto.randomUUID()}${EXTENSIONS[file.mimetype]}`),
 });
 
 const fileFilter = (req, file, cb) => {
-  const allowedMimeTypes = ['image/jpeg', 'image/png', 'image/gif', 'video/mp4', 'application/pdf'];
-  if (allowedMimeTypes.includes(file.mimetype)) {
-    cb(null, true);
-  } else {
-    cb(new Error('Invalid file type. Only JPG, PNG, GIF, MP4 and PDF files are allowed.'), false);
-  }
+  if (EXTENSIONS[file.mimetype]) return cb(null, true);
+  return cb(new Error('Invalid file type. Only JPG, PNG, GIF, MP4 and PDF files are allowed.'), false);
 };
 
-const upload = multer({ storage: storage, fileFilter: fileFilter, limits: { fileSize: 20 * 1024 * 1024 } }); // 20 MB max
+const upload = multer({ storage, fileFilter, limits: { fileSize: 20 * 1024 * 1024, files: 1 } });
 
-router.get('/', protect, getGroups);
-router.post('/create', protect, createGroup);
-router.post('/:id/join', protect, joinGroup);
-router.post('/:id/leave', protect, leaveGroup);
-router.delete('/:id/members/:memberId', protect, removeMember);
-router.get('/:id/messages', protect, getMessages);
-router.post('/:id/messages/upload', protect, upload.single('file'), uploadFileMessage);
-router.delete('/:id/messages/:messageId', protect, deleteMessage);
+router.use(protect);
+
+router.get('/', getGroups);
+router.get('/:id/messages', requireGroupMember, getMessages);
+router.post('/:id/messages/upload', requireGroupMember, upload.single('file'), uploadFileMessage);
+router.get('/:id/files/:filename', requireGroupMember, downloadFile);
+router.delete('/:id/messages/:messageId', requireGroupMember, deleteMessage);
 
 module.exports = router;
