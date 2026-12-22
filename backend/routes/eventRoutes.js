@@ -1,25 +1,77 @@
 const express = require('express');
+const { body, param } = require('express-validator');
 const {
   createEvent,
   getEvents,
+  getEventById,
   getJoinedEvents,
   getMyEvents,
   joinEvent,
+  leaveEvent,
   updateEvent,
   deleteEvent,
   removeParticipant,
 } = require('../controllers/eventController');
-const { protect } = require('../middleware/authMiddleware');
+const { protect, optionalAuth, authorize } = require('../middleware/authMiddleware');
+const validate = require('../middleware/validate');
+const { EVENT_CATEGORIES } = require('../utils/constants');
 
 const router = express.Router();
 
-router.get('/', getEvents);
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const idParam = (name) => param(name).isMongoId().withMessage('Invalid id');
+
+const eventFields = (isCreate) => {
+  const opt = (chain) => (isCreate ? chain : chain.optional());
+  return [
+    opt(body('title')).trim().isLength({ min: 3, max: 120 }).withMessage('Title must be 3 to 120 characters'),
+    opt(body('description')).trim().isLength({ min: 1, max: 5000 }).withMessage('Description is required (max 5000 characters)'),
+    opt(body('location')).trim().isLength({ min: 1, max: 200 }).withMessage('Location is required (max 200 characters)'),
+    opt(body('category')).isIn(EVENT_CATEGORIES).withMessage(`Category must be one of: ${EVENT_CATEGORIES.join(', ')}`),
+    opt(body('date')).isISO8601().withMessage('A valid date is required'),
+    body('endDate').optional({ values: 'falsy' }).isISO8601().withMessage('End date is not valid'),
+    body('capacity').optional({ values: 'falsy' }).isInt({ min: 1, max: 10000 }).withMessage('Capacity must be 1 to 10000').toInt(),
+    body('status').optional().isIn(['draft', 'published', 'cancelled']).withMessage('Invalid status'),
+    body('date').optional().custom((value, { req }) => {
+      if (req.method === 'POST' && new Date(value) < new Date(Date.now() - DAY_MS)) {
+        throw new Error('Event date cannot be in the past');
+      }
+      return true;
+    }),
+    body('endDate').optional({ values: 'falsy' }).custom((value, { req }) => {
+      const start = req.body.date;
+      if (start && new Date(value) < new Date(start)) {
+        throw new Error('End date cannot be before the start date');
+      }
+      return true;
+    }),
+  ];
+};
+
+// Public
+router.get('/', optionalAuth, getEvents);
+
+// Logged-in lists (must come before '/:id')
 router.get('/my-events', protect, getMyEvents);
 router.get('/joined-events', protect, getJoinedEvents);
-router.post('/create', protect, createEvent);
-router.post('/join/:eventId', protect, joinEvent);
-router.put('/:id', protect, updateEvent);
-router.delete('/:id', protect, deleteEvent);
-router.delete('/:eventId/participants/:participantId', protect, removeParticipant);
+
+router.get('/:id', optionalAuth, [idParam('id')], validate, getEventById);
+
+router.post('/create', protect, authorize('core', 'admin'), eventFields(true), validate, createEvent);
+router.post('/join/:eventId', protect, [idParam('eventId')], validate, joinEvent);
+router.post('/:eventId/register', protect, [idParam('eventId')], validate, joinEvent);
+router.delete('/:id/registration', protect, [idParam('id')], validate, leaveEvent);
+
+router.put('/:id', protect, authorize('core', 'admin'), [idParam('id'), ...eventFields(false)], validate, updateEvent);
+router.delete('/:id', protect, authorize('core', 'admin'), [idParam('id')], validate, deleteEvent);
+router.delete(
+  '/:eventId/participants/:participantId',
+  protect,
+  authorize('core', 'admin'),
+  [idParam('eventId'), idParam('participantId')],
+  validate,
+  removeParticipant
+);
 
 module.exports = router;

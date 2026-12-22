@@ -6,6 +6,7 @@
     "start": "node server.js",
     "dev": "npx nodemon server.js",
     "seed:admin": "node scripts/seedAdmin.js",
+    "migrate:registrations": "node scripts/migrateRegistrations.js",
     "test": "echo \"No tests configured\""
   },
   "keywords": [],

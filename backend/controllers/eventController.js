@@ -1,169 +1,276 @@
 const Event = require('../models/Event');
+const Registration = require('../models/Registration');
+const asyncHandler = require('../utils/asyncHandler');
+const { canManage, attachRegistrants } = require('../utils/eventHelpers');
 
-const getEvents = async (req, res) => {
-  try {
-    const events = await Event.find().populate('participants', 'name email role').populate('createdBy', 'name email role').sort({ createdAt: -1 });
-    res.status(200).json(events);
-  } catch (error) {
-    res.status(500).json({ message: 'Failed to fetch events' });
-  }
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// Status changes an owner is allowed to make.
+const NEXT_STATUS = {
+  draft: ['published', 'cancelled'],
+  published: ['cancelled'],
+  completed: [],
+  cancelled: [],
 };
 
-const createEvent = async (req, res) => {
-  try {
-    if (!['core', 'admin'].includes(req.user.role)) {
-      return res.status(403).json({ message: 'Only Core Team members can create events' });
-    }
-    const { title, description, date, location, category } = req.body;
+const escapeRegex = (text) => String(text).slice(0, 80).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-    if (!title || !description || !date || !location || !category) {
-      return res.status(400).json({ message: 'Please provide all fields' });
-    }
-
-    const event = await Event.create({
-      title,
-      description,
-      date,
-      location,
-      category,
-      createdBy: req.user._id,
-      participants: [req.user._id],
-    });
-
-    return res.status(201).json(event);
-  } catch (error) {
-    return res.status(500).json({ message: 'Failed to create event' });
-  }
+// Published events whose end (or start + 1 day when there is no end) has passed become completed.
+const completeFinishedEvents = async () => {
+  const now = new Date();
+  await Event.updateMany(
+    {
+      status: 'published',
+      $or: [
+        { endDate: { $lt: now } },
+        { endDate: { $exists: false }, date: { $lt: new Date(now - DAY_MS) } },
+        { endDate: null, date: { $lt: new Date(now - DAY_MS) } },
+      ],
+    },
+    { $set: { status: 'completed' } }
+  );
 };
 
-const joinEvent = async (req, res) => {
+const populateEvent = (query) => query.populate('createdBy', 'name email role').lean();
+
+const loadOne = async (id, user) => {
+  const event = await populateEvent(Event.findById(id));
+  if (!event) return null;
+  const [withInfo] = await attachRegistrants([event], user);
+  return withInfo;
+};
+
+const releaseSeat = (eventId) =>
+  Event.updateOne({ _id: eventId, seatsTaken: { $gt: 0 } }, { $inc: { seatsTaken: -1 } });
+
+// GET /api/events  (public; ?q=&category=&status=&from=&to=&upcoming=true&page=&limit=)
+const getEvents = asyncHandler(async (req, res) => {
+  await completeFinishedEvents();
+
+  const { q, category, from, to, upcoming } = req.query;
+  const filter = {};
+
+  const status = ['published', 'completed', 'cancelled', 'draft'].includes(req.query.status)
+    ? req.query.status
+    : 'published';
+  filter.status = status;
+  if (status === 'draft') {
+    // Drafts are visible only to their creator, or to an admin.
+    if (!req.user) return res.status(200).json([]);
+    if (req.user.role !== 'admin') filter.createdBy = req.user._id;
+  }
+
+  if (q) {
+    const term = new RegExp(escapeRegex(q), 'i');
+    filter.$or = [{ title: term }, { location: term }, { description: term }];
+  }
+  if (category) filter.category = category;
+
+  const dateFilter = {};
+  if (from && !Number.isNaN(Date.parse(from))) dateFilter.$gte = new Date(from);
+  if (to && !Number.isNaN(Date.parse(to))) dateFilter.$lte = new Date(to);
+  if (upcoming === 'true') dateFilter.$gte = new Date(Date.now() - DAY_MS);
+  if (Object.keys(dateFilter).length) filter.date = dateFilter;
+
+  const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 100, 1), 100);
+  const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+  const total = await Event.countDocuments(filter);
+
+  const events = await populateEvent(
+    Event.find(filter)
+      .sort(upcoming === 'true' ? { date: 1 } : { createdAt: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+  );
+
+  res.set('X-Total-Count', String(total));
+  res.set('X-Page', String(page));
+  res.set('X-Total-Pages', String(Math.max(1, Math.ceil(total / limit))));
+  res.status(200).json(await attachRegistrants(events, req.user));
+});
+
+// GET /api/events/:id
+const getEventById = asyncHandler(async (req, res) => {
+  await completeFinishedEvents();
+  const event = await loadOne(req.params.id, req.user);
+  if (!event || (event.status === 'draft' && !canManage(req.user, event))) {
+    return res.status(404).json({ message: 'Event not found' });
+  }
+  res.status(200).json(event);
+});
+
+const createEvent = asyncHandler(async (req, res) => {
+  const { title, description, date, endDate, location, category, capacity, status } = req.body;
+
+  const event = await Event.create({
+    title,
+    description,
+    date,
+    endDate: endDate || undefined,
+    location,
+    category,
+    capacity: capacity || 100,
+    status: status === 'draft' ? 'draft' : 'published',
+    createdBy: req.user._id,
+  });
+
+  res.status(201).json(await loadOne(event._id, req.user));
+});
+
+// POST /api/events/join/:eventId  (also POST /api/events/:eventId/register)
+const joinEvent = asyncHandler(async (req, res) => {
+  const { eventId } = req.params;
+
+  const event = await Event.findById(eventId).lean();
+  if (!event) return res.status(404).json({ message: 'Event not found' });
+  if (event.status !== 'published') {
+    return res.status(400).json({ message: 'Registration is closed for this event' });
+  }
+  if (event.date < new Date(Date.now() - DAY_MS)) {
+    return res.status(400).json({ message: 'This event has already happened' });
+  }
+
+  const existing = await Registration.findOne({ event: eventId, user: req.user._id });
+  if (existing && ['confirmed', 'pending'].includes(existing.status)) {
+    return res.status(400).json({ message: 'You have already joined this event' });
+  }
+
+  // Take a seat atomically: the update only matches while a seat is free,
+  // so two simultaneous requests can never both take the last seat.
+  const claimed = await Event.findOneAndUpdate(
+    { _id: eventId, status: 'published', $expr: { $lt: ['$seatsTaken', '$capacity'] } },
+    { $inc: { seatsTaken: 1 } }
+  );
+  if (!claimed) {
+    return res.status(400).json({ message: 'This event is full' });
+  }
+
   try {
-    const { eventId } = req.params;
-
-    const event = await Event.findById(eventId);
-    if (!event) {
-      return res.status(404).json({ message: 'Event not found' });
+    if (existing) {
+      // Re-joining after leaving (or after being rejected) reuses the old record.
+      const revived = await Registration.findOneAndUpdate(
+        { _id: existing._id, status: { $in: ['cancelled', 'rejected'] } },
+        { status: 'confirmed', type: 'participant', attended: false }
+      );
+      if (!revived) throw Object.assign(new Error('dup'), { code: 11000 });
+    } else {
+      await Registration.create({
+        event: eventId,
+        user: req.user._id,
+        type: 'participant',
+        status: 'confirmed',
+      });
     }
-
-    const alreadyJoined = event.participants.some(
-      (participantId) => participantId.toString() === req.user._id.toString()
-    );
-
-    if (alreadyJoined) {
+  } catch (err) {
+    await releaseSeat(eventId);
+    if (err.code === 11000) {
       return res.status(400).json({ message: 'You have already joined this event' });
     }
-
-    if (req.user.role === 'participant') {
-      const existingJoin = await Event.findOne({ participants: req.user._id });
-      if (existingJoin) {
-        return res.status(400).json({ message: 'As a participant, you can only join 1 event at a time.' });
-      }
-    }
-
-    event.participants.push(req.user._id);
-    await event.save();
-
-    return res.status(200).json({ message: 'Joined event successfully' });
-  } catch (error) {
-    return res.status(500).json({ message: 'Failed to join event' });
+    throw err;
   }
-};
 
-const getMyEvents = async (req, res) => {
-  try {
-    const events = await Event.find({ createdBy: req.user._id })
-      .populate('participants', 'name email role')
-      .populate('createdBy', 'name email role')
-      .sort({ createdAt: -1 });
-    return res.status(200).json(events);
-  } catch (error) {
-    return res.status(500).json({ message: 'Failed to fetch created events' });
+  res.status(200).json({ message: 'Joined event successfully' });
+});
+
+// DELETE /api/events/:id/registration  (leave an event)
+const leaveEvent = asyncHandler(async (req, res) => {
+  const reg = await Registration.findOneAndUpdate(
+    { event: req.params.id, user: req.user._id, status: 'confirmed' },
+    { status: 'cancelled' }
+  );
+  if (!reg) return res.status(404).json({ message: 'You are not registered for this event' });
+
+  if (reg.type === 'participant') await releaseSeat(req.params.id);
+  res.status(200).json({ message: 'You have left the event' });
+});
+
+const getMyEvents = asyncHandler(async (req, res) => {
+  await completeFinishedEvents();
+  const events = await populateEvent(Event.find({ createdBy: req.user._id }).sort({ createdAt: -1 }));
+  res.status(200).json(await attachRegistrants(events, req.user));
+});
+
+const getJoinedEvents = asyncHandler(async (req, res) => {
+  await completeFinishedEvents();
+  const regs = await Registration.find({ user: req.user._id, status: 'confirmed' }).lean();
+  const events = await populateEvent(
+    Event.find({ _id: { $in: regs.map((r) => r.event) } }).sort({ date: 1 })
+  );
+  res.status(200).json(await attachRegistrants(events, req.user));
+});
+
+const updateEvent = asyncHandler(async (req, res) => {
+  const event = await Event.findById(req.params.id);
+  if (!event) return res.status(404).json({ message: 'Event not found' });
+  if (!canManage(req.user, event)) {
+    return res.status(403).json({ message: 'Only the event creator or an admin can edit this event' });
   }
-};
-
-const getJoinedEvents = async (req, res) => {
-  try {
-    const events = await Event.find({ participants: req.user._id })
-      .populate('participants', 'name email role')
-      .populate('createdBy', 'name email role')
-      .sort({ createdAt: -1 });
-    return res.status(200).json(events);
-  } catch (error) {
-    return res.status(500).json({ message: 'Failed to fetch joined events' });
+  if (['completed', 'cancelled'].includes(event.status)) {
+    return res.status(400).json({ message: `A ${event.status} event cannot be edited` });
   }
-};
 
-const updateEvent = async (req, res) => {
-  try {
-    if (!['core', 'admin'].includes(req.user.role)) {
-      return res.status(403).json({ message: 'Only Core Team members can edit events' });
-    }
-    const { id } = req.params;
-    const event = await Event.findById(id);
-    if (!event) {
-      return res.status(404).json({ message: 'Event not found' });
-    }
+  const { title, description, date, endDate, location, category, capacity, status } = req.body;
 
-    const { title, description, date, location, category } = req.body;
-    if (title !== undefined) event.title = title;
-    if (description !== undefined) event.description = description;
-    if (date !== undefined) event.date = date;
-    if (location !== undefined) event.location = location;
-    if (category !== undefined) event.category = category;
-
-    await event.save();
-    return res.status(200).json(event);
-  } catch (error) {
-    return res.status(500).json({ message: 'Failed to update event' });
+  if (capacity !== undefined && capacity < event.seatsTaken) {
+    return res.status(400).json({
+      message: `Capacity cannot be lower than the ${event.seatsTaken} seats already taken`,
+    });
   }
-};
-
-const deleteEvent = async (req, res) => {
-  try {
-    if (!['core', 'admin'].includes(req.user.role)) {
-      return res.status(403).json({ message: 'Only Core Team members can delete events' });
+  if (status !== undefined && status !== event.status) {
+    if (!NEXT_STATUS[event.status].includes(status)) {
+      return res.status(400).json({ message: `Cannot change status from ${event.status} to ${status}` });
     }
-    const { id } = req.params;
-    const event = await Event.findById(id);
-    if (!event) {
-      return res.status(404).json({ message: 'Event not found' });
-    }
-
-    await Event.findByIdAndDelete(id);
-    return res.status(200).json({ message: 'Event deleted successfully' });
-  } catch (error) {
-    return res.status(500).json({ message: 'Failed to delete event' });
+    event.status = status;
   }
-};
 
-const removeParticipant = async (req, res) => {
-  try {
-    if (!['core', 'admin'].includes(req.user.role)) {
-      return res.status(403).json({ message: 'Only Core Team members can manage participants' });
-    }
-    
-    const { eventId, participantId } = req.params;
-    const event = await Event.findById(eventId);
-    if (!event) {
-      return res.status(404).json({ message: 'Event not found' });
-    }
-    
-    event.participants = event.participants.filter(p => p.toString() !== participantId);
-    await event.save();
-    
-    await event.populate('participants', 'name email role');
-    await event.populate('createdBy', 'name email role');
-    
-    return res.status(200).json(event);
-  } catch (error) {
-    return res.status(500).json({ message: 'Failed to remove participant' });
+  if (title !== undefined) event.title = title;
+  if (description !== undefined) event.description = description;
+  if (date !== undefined) event.date = date;
+  if (endDate !== undefined) event.endDate = endDate || undefined;
+  if (location !== undefined) event.location = location;
+  if (category !== undefined) event.category = category;
+  if (capacity !== undefined) event.capacity = capacity;
+
+  await event.save();
+  res.status(200).json(await loadOne(event._id, req.user));
+});
+
+const deleteEvent = asyncHandler(async (req, res) => {
+  const event = await Event.findById(req.params.id);
+  if (!event) return res.status(404).json({ message: 'Event not found' });
+  if (!canManage(req.user, event)) {
+    return res.status(403).json({ message: 'Only the event creator or an admin can delete this event' });
   }
-};
+
+  await Registration.deleteMany({ event: event._id });
+  await event.deleteOne();
+  res.status(200).json({ message: 'Event deleted successfully' });
+});
+
+const removeParticipant = asyncHandler(async (req, res) => {
+  const { eventId, participantId } = req.params;
+
+  const event = await Event.findById(eventId);
+  if (!event) return res.status(404).json({ message: 'Event not found' });
+  if (!canManage(req.user, event)) {
+    return res.status(403).json({ message: 'Only the event creator or an admin can manage participants' });
+  }
+
+  const reg = await Registration.findOneAndUpdate(
+    { event: eventId, user: participantId, status: 'confirmed' },
+    { status: 'cancelled' }
+  );
+  if (reg && reg.type === 'participant') await releaseSeat(eventId);
+
+  res.status(200).json(await loadOne(eventId, req.user));
+});
 
 module.exports = {
   getEvents,
+  getEventById,
   createEvent,
   joinEvent,
+  leaveEvent,
   getMyEvents,
   getJoinedEvents,
   updateEvent,

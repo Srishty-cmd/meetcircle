@@ -33,7 +33,7 @@ const io = new Server(server, {
 });
 
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
-app.use(cors({ origin: clientUrl }));
+app.use(cors({ origin: clientUrl, exposedHeaders: ['X-Total-Count', 'X-Page', 'X-Total-Pages'] }));
 app.use(express.json({ limit: '1mb' }));
 if (nodeEnv !== 'test') app.use(morgan('dev'));
 app.use('/uploads', express.static(uploadsDir));
