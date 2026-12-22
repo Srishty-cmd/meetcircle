@@ -12,6 +12,8 @@ A community events platform. Organisers publish events, people register for seat
 - **Registration without overbooking**: seats are claimed with a single atomic database update, so two people can never take the last seat. Leaving frees the seat.
 - **Volunteers**: volunteers apply to an event, the organiser approves or rejects, marks attendance and exports a CSV.
 - **Event group chat**: one chat per event, created automatically. Real-time over authenticated WebSockets, members only, file sharing (JPG, PNG, GIF, MP4, PDF), moderation by the organiser, and a video room.
+- **Notifications**: a bell in the navbar tells people when a volunteer application arrives or is decided, when an event they joined is cancelled, or when they are removed. It refreshes every 30 seconds.
+- **Add to calendar**: every published event has a `.ics` download that works in Google, Apple and Outlook calendars.
 - **Event Prep**: an AI assistant that drafts a planning checklist (needs an OpenAI key; without one it returns a clearly labelled static template). Plans can be saved and linked to an event.
 
 ## Roles
@@ -103,7 +105,7 @@ Demo accounts are `core@`, `volunteer@`, `asha@`, `ravi@`, `meera@` with the dom
 cd backend && npm test
 ```
 
-74 tests cover authentication, role checks, event rules, seat limits including simultaneous requests, volunteers, chat access (REST and sockets), file upload safety and Event Prep visibility. They run against a separate database, `meetcircle-test` on local MongoDB, or set `MONGO_URI_TEST`. The test setup refuses any database whose name does not end in `test`, and the development database is never touched.
+81 tests cover authentication, role checks, event rules, seat limits including simultaneous requests, volunteers, chat access (REST and sockets), file upload safety and Event Prep visibility, notifications and the calendar file. They run against a separate database, `meetcircle-test` on local MongoDB, or set `MONGO_URI_TEST`. The test setup refuses any database whose name does not end in `test`, and the development database is never touched.
 
 ## API overview
 
@@ -117,6 +119,7 @@ All routes are under `/api`. Routes marked 🔒 need `Authorization: Bearer <tok
 | Registration | 🔒 `POST /events/join/:eventId`, 🔒 `DELETE /events/:id/registration`, 🔒 `GET /events/my-events`, 🔒 `GET /events/joined-events` |
 | Volunteers | 🔒 `POST /events/:id/volunteer`, 🔒 `GET /events/:id/registrations`, 🔒 `PATCH /events/:id/registrations/:userId/review`, 🔒 `PATCH /events/:id/registrations/:userId/attendance`, 🔒 `GET /events/:id/attendees.csv` |
 | Chat | 🔒 `GET /groups`, 🔒 `GET /groups/:id/messages`, 🔒 `POST /groups/:id/messages/upload`, 🔒 `GET /groups/:id/files/:filename`, 🔒 `DELETE /groups/:id/messages/:messageId` |
+| Extras | `GET /events/:id/calendar.ics`, 🔒 `GET /notifications`, 🔒 `PATCH /notifications/read-all`, 🔒 `PATCH /notifications/:id/read` |
 | Event Prep | 🔒 `GET /event-prep/status`, `/mine`, `/:id`; `POST /event-prep/chat`, `/save`; `PUT` and `DELETE /event-prep/:id` |
 
 Socket.IO events (the JWT is sent in the handshake): `joinRoom`, `leaveRoom`, `sendMessage` from the client; `message` and `messageDeleted` from the server.

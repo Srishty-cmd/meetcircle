@@ -1,6 +1,7 @@
 import { NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { isStaff } from "../utils/format";
+import NotificationBell from "./NotificationBell";
 
 export default function Navbar({ darkMode, onToggleDark }) {
   const { user, logout } = useAuth();
@@ -25,6 +26,7 @@ export default function Navbar({ darkMode, onToggleDark }) {
         {isStaff(user) && <NavLink to="/dashboard">Dashboard</NavLink>}
         {(isStaff(user) || user?.role === "volunteer") && <NavLink to="/event-prep">Event Prep</NavLink>}
         {user && <NavLink to="/chatbox">Chat</NavLink>}
+        {user && <NotificationBell />}
         {user?.role === "admin" && <NavLink to="/admin/users">Users</NavLink>}
         <button type="button" onClick={onToggleDark}>
           {darkMode ? "☀️ Light" : "🌙 Dark"}

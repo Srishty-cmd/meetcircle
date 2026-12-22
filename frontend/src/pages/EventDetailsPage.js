@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import api from "../api/client";
+import api, { API_BASE } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { formatEventDate, getErrorMessage } from "../utils/format";
 import { categoryClass } from "../components/EventCard";
@@ -129,6 +129,11 @@ export default function EventDetailsPage() {
             </>
           )}
           {!open && <span className="page-subtitle" style={{ margin: 0 }}>Registration is closed ({event.status}).</span>}
+          {event.status !== "draft" && (
+            <a className="btn-plain secondary" href={`${API_BASE}/api/events/${id}/calendar.ics`} download>
+              Add to calendar
+            </a>
+          )}
           {canManage && ["draft", "published"].includes(event.status) && (
             <Link to={`/events/${id}/edit`}><button className="btn-plain secondary" type="button">Edit</button></Link>
           )}
