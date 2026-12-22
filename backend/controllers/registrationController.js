@@ -3,6 +3,7 @@ const Registration = require('../models/Registration');
 const asyncHandler = require('../utils/asyncHandler');
 const { canManage } = require('../utils/eventHelpers');
 const groups = require('../utils/groupService');
+const { notify } = require('../utils/notify');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -64,6 +65,7 @@ const applyVolunteer = asyncHandler(async (req, res) => {
     throw err;
   }
 
+  await notify(event.createdBy, `${req.user.name} applied to volunteer for "${event.title}".`, event._id);
   res.status(201).json({ message: 'Application sent. The organiser will review it.' });
 });
 
@@ -102,6 +104,13 @@ const reviewVolunteer = asyncHandler(async (req, res) => {
   }
 
   if (status === 'confirmed') await groups.addMemberToEventGroup(event, req.params.userId);
+  await notify(
+    req.params.userId,
+    status === 'confirmed'
+      ? `You were approved as a volunteer for "${event.title}".`
+      : `Your volunteer application for "${event.title}" was not accepted.`,
+    event._id
+  );
 
   res.status(200).json({ message: status === 'confirmed' ? 'Volunteer approved' : 'Application rejected' });
 });

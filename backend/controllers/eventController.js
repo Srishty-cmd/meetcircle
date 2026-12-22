@@ -3,6 +3,7 @@ const Registration = require('../models/Registration');
 const asyncHandler = require('../utils/asyncHandler');
 const { canManage, attachRegistrants } = require('../utils/eventHelpers');
 const groups = require('../utils/groupService');
+const { notify } = require('../utils/notify');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -245,9 +246,43 @@ const updateEvent = asyncHandler(async (req, res) => {
   if (category !== undefined) event.category = category;
   if (capacity !== undefined) event.capacity = capacity;
 
+  const wasCancelled = event.isModified('status') && event.status === 'cancelled';
   await event.save();
   if (event.status === 'cancelled') await groups.closeEventGroup(event._id);
+  if (wasCancelled) {
+    const regs = await Registration.find({ event: event._id, status: { $in: ['confirmed', 'pending'] } }).select('user').lean();
+    await notify(regs.map((r) => r.user), `The event "${event.title}" was cancelled.`, event._id);
+  }
   res.status(200).json(await loadOne(event._id, req.user));
+});
+
+// GET /api/events/:id/calendar.ics  - lets people add a published event to their calendar.
+const icsEscape = (v) => String(v || '').replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/([,;])/g, '\\$1');
+const icsDate = (d) => new Date(d).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+const downloadCalendar = asyncHandler(async (req, res) => {
+  const event = await Event.findById(req.params.id).lean();
+  if (!event || event.status === 'draft') return res.status(404).json({ message: 'Event not found' });
+  const start = new Date(event.date);
+  const end = event.endDate ? new Date(event.endDate) : new Date(start.getTime() + 2 * 60 * 60 * 1000);
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//MeetCircle//Events//EN',
+    'BEGIN:VEVENT',
+    `UID:${event._id}@meetcircle`,
+    `DTSTAMP:${icsDate(new Date())}`,
+    `DTSTART:${icsDate(start)}`,
+    `DTEND:${icsDate(end)}`,
+    `SUMMARY:${icsEscape(event.title)}`,
+    `DESCRIPTION:${icsEscape(event.description)}`,
+    `LOCATION:${icsEscape(event.location)}`,
+    event.status === 'cancelled' ? 'STATUS:CANCELLED' : 'STATUS:CONFIRMED',
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ];
+  res.set('Content-Type', 'text/calendar; charset=utf-8');
+  res.set('Content-Disposition', 'attachment; filename="event.ics"');
+  res.status(200).send(lines.join('\r\n') + '\r\n');
 });
 
 const deleteEvent = asyncHandler(async (req, res) => {
@@ -277,12 +312,16 @@ const removeParticipant = asyncHandler(async (req, res) => {
     { status: 'cancelled' }
   );
   if (reg && reg.type === 'participant') await releaseSeat(eventId);
-  if (reg) await groups.removeMemberFromEventGroup(eventId, participantId);
+  if (reg) {
+    await groups.removeMemberFromEventGroup(eventId, participantId);
+    await notify(participantId, `You were removed from "${event.title}" by the organiser.`, event._id);
+  }
 
   res.status(200).json(await loadOne(eventId, req.user));
 });
 
 module.exports = {
+  downloadCalendar,
   getEvents,
   getEventById,
   createEvent,

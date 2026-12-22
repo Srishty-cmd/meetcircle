@@ -12,6 +12,7 @@ const authRoutes = require('./routes/authRoutes');
 const eventPrepRoutes = require('./routes/eventPrepRoutes');
 const groupRoutes = require('./routes/groupRoutes');
 const adminRoutes = require('./routes/adminRoutes');
+const notificationRoutes = require('./routes/notificationRoutes');
 const attachChat = require('./sockets/chatSocket');
 const { setIo } = require('./utils/socketHub');
 const { notFound, errorHandler } = require('./middleware/errorMiddleware');
@@ -47,6 +48,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/event-prep', eventPrepRoutes);
 app.use('/api/groups', groupRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

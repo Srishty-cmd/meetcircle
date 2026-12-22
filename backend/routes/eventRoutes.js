@@ -12,6 +12,7 @@ const {
   updateEvent,
   deleteEvent,
   removeParticipant,
+  downloadCalendar,
 } = require('../controllers/eventController');
 const {
   applyVolunteer,
@@ -65,6 +66,7 @@ router.get('/my-events', protect, getMyEvents);
 router.get('/joined-events', protect, getJoinedEvents);
 router.get('/managed', protect, authorize('core', 'admin'), getManagedEvents);
 
+router.get('/:id/calendar.ics', [idParam('id')], validate, downloadCalendar);
 router.get('/:id', optionalAuth, [idParam('id')], validate, getEventById);
 
 router.post('/create', protect, authorize('core', 'admin'), eventFields(true), validate, createEvent);

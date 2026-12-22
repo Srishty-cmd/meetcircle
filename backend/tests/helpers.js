@@ -7,6 +7,7 @@ const Registration = require('../models/Registration');
 const Group = require('../models/Group');
 const Message = require('../models/Message');
 const EventPrep = require('../models/EventPrep');
+const Notification = require('../models/Notification');
 
 const PASSWORD = 'Passw0rd!';
 let counter = 0;
@@ -19,7 +20,7 @@ const connect = async () => {
 const resetDb = async () => {
   if (!/test$/.test(mongoose.connection.name)) throw new Error('Refusing to reset a non-test database');
   await mongoose.connection.dropDatabase();
-  await Promise.all([User, Event, Registration, Group, Message, EventPrep].map((m) => m.syncIndexes()));
+  await Promise.all([User, Event, Registration, Group, Message, EventPrep, Notification].map((m) => m.syncIndexes()));
 };
 
 const disconnect = async () => {
