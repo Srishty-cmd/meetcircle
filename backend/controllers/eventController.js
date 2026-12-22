@@ -2,6 +2,7 @@ const Event = require('../models/Event');
 const Registration = require('../models/Registration');
 const asyncHandler = require('../utils/asyncHandler');
 const { canManage, attachRegistrants } = require('../utils/eventHelpers');
+const groups = require('../utils/groupService');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -114,6 +115,8 @@ const createEvent = asyncHandler(async (req, res) => {
     createdBy: req.user._id,
   });
 
+  await groups.ensureGroupForEvent(event);
+
   res.status(201).json(await loadOne(event._id, req.user));
 });
 
@@ -169,6 +172,8 @@ const joinEvent = asyncHandler(async (req, res) => {
     throw err;
   }
 
+  await groups.addMemberToEventGroup(event, req.user._id);
+
   res.status(200).json({ message: 'Joined event successfully' });
 });
 
@@ -181,6 +186,7 @@ const leaveEvent = asyncHandler(async (req, res) => {
   if (!reg) return res.status(404).json({ message: 'You are not registered for this event' });
 
   if (reg.type === 'participant' && reg.status === 'confirmed') await releaseSeat(req.params.id);
+  await groups.removeMemberFromEventGroup(req.params.id, req.user._id);
   res.status(200).json({ message: 'You have left the event' });
 });
 
@@ -240,6 +246,7 @@ const updateEvent = asyncHandler(async (req, res) => {
   if (capacity !== undefined) event.capacity = capacity;
 
   await event.save();
+  if (event.status === 'cancelled') await groups.closeEventGroup(event._id);
   res.status(200).json(await loadOne(event._id, req.user));
 });
 
@@ -250,6 +257,7 @@ const deleteEvent = asyncHandler(async (req, res) => {
     return res.status(403).json({ message: 'Only the event creator or an admin can delete this event' });
   }
 
+  await groups.deleteEventGroup(event._id);
   await Registration.deleteMany({ event: event._id });
   await event.deleteOne();
   res.status(200).json({ message: 'Event deleted successfully' });
@@ -269,6 +277,7 @@ const removeParticipant = asyncHandler(async (req, res) => {
     { status: 'cancelled' }
   );
   if (reg && reg.type === 'participant') await releaseSeat(eventId);
+  if (reg) await groups.removeMemberFromEventGroup(eventId, participantId);
 
   res.status(200).json(await loadOne(eventId, req.user));
 });

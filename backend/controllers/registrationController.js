@@ -2,6 +2,7 @@ const Event = require('../models/Event');
 const Registration = require('../models/Registration');
 const asyncHandler = require('../utils/asyncHandler');
 const { canManage } = require('../utils/eventHelpers');
+const groups = require('../utils/groupService');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -99,6 +100,8 @@ const reviewVolunteer = asyncHandler(async (req, res) => {
   if (!reg) {
     return res.status(404).json({ message: 'No pending volunteer application found for that user' });
   }
+
+  if (status === 'confirmed') await groups.addMemberToEventGroup(event, req.params.userId);
 
   res.status(200).json({ message: status === 'confirmed' ? 'Volunteer approved' : 'Application rejected' });
 });

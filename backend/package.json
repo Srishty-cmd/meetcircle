@@ -7,6 +7,7 @@
     "dev": "npx nodemon server.js",
     "seed:admin": "node scripts/seedAdmin.js",
     "migrate:registrations": "node scripts/migrateRegistrations.js",
+    "sync:groups": "node scripts/syncGroups.js",
     "test": "echo \"No tests configured\""
   },
   "keywords": [],
