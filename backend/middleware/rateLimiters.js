@@ -24,4 +24,15 @@ const authLimiter = rateLimit({
   message: { message: 'Too many attempts, please try again in 15 minutes.' },
 });
 
-module.exports = { apiLimiter, authLimiter };
+// AI calls cost money, so each signed-in user gets a small hourly budget.
+const aiLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 20,
+  skip,
+  keyGenerator: (req) => String(req.user?._id || 'anonymous'),
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: 'AI request limit reached (20 per hour). Please try again later.' },
+});
+
+module.exports = { apiLimiter, authLimiter, aiLimiter };
