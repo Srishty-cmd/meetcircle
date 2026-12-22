@@ -1,9 +1,10 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const { jwtSecret } = require('../config/env');
 
 const generateToken = (userId) =>
-  jwt.sign({ id: String(userId) }, process.env.JWT_SECRET || 'dev-secret', {
+  jwt.sign({ id: String(userId) }, jwtSecret, {
     expiresIn: '7d',
   });
 

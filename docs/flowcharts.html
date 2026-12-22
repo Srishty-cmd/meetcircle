@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MeetCircle architecture and flows</title>
+<meta name="claude:search" content="A set of flowcharts and diagrams for MeetCircle, a community event platform with participants, volunteers, core organisers and an admin. Shows system architecture, sign-in and permission checks, event registration, volunteer approval, secure chat, AI event prep, the event lifecycle and the database relationships. Read top to bottom; each diagram has a caption. Also called a system design or project report diagram set.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@600;800&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a single reading column; one captioned diagram per section; sticky jump bar. */
+:root {
+  --bg: #f3f6f8;
+  --card: #ffffff;
+  --ink: #14202b;
+  --muted: #5a6877;
+  --line: #9db0c0;
+  --accent: #0f766e;
+  --accent-soft: #d6efec;
+  --amber: #b7791f;
+  --amber-soft: #fbf0cf;
+  --warn: #b4442f;
+  --warn-soft: #f8ddd7;
+  --lane: #eaf0f4;
+  --display: "Manrope", "Segoe UI", system-ui, sans-serif;
+  --body: "Source Sans 3", "Segoe UI", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e161c; --card: #17232c; --ink: #e6edf2; --muted: #93a3b2; --line: #4d6173;
+    --accent: #3cc4b6; --accent-soft: #123a3b; --amber: #e0b04f; --amber-soft: #3a3217;
+    --warn: #ef8a74; --warn-soft: #3d2420; --lane: #121d25; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e161c; --card: #17232c; --ink: #e6edf2; --muted: #93a3b2; --line: #4d6173;
+  --accent: #3cc4b6; --accent-soft: #123a3b; --amber: #e0b04f; --amber-soft: #3a3217;
+  --warn: #ef8a74; --warn-soft: #3d2420; --lane: #121d25; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 var(--body); }
+header, main { max-width: 980px; margin: 0 auto; padding: 0 20px; }
+header { padding-top: 36px; padding-bottom: 8px; }
+h1 { font: 800 clamp(26px, 4vw, 38px)/1.15 var(--display); margin: 0 0 8px; text-wrap: balance; }
+h2 { font: 800 22px/1.25 var(--display); margin: 0 0 4px; text-wrap: balance; }
+.lead { color: var(--muted); max-width: 65ch; margin: 0 0 16px; }
+nav { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); }
+nav ul { max-width: 980px; margin: 0 auto; padding: 8px 20px; list-style: none; display: flex; gap: 6px; overflow-x: auto; }
+nav a { display: block; white-space: nowrap; padding: 6px 12px; border-radius: 999px; color: var(--ink); text-decoration: none; font-weight: 600; font-size: 14px; border: 1px solid var(--line); }
+nav a:hover, nav a:focus-visible { background: var(--accent-soft); border-color: var(--accent); outline: none; }
+section { padding: 34px 0 8px; }
+.sec-intro { color: var(--muted); max-width: 70ch; margin: 0 0 14px; }
+figure { margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+.scroll { overflow-x: auto; }
+svg { display: block; width: 100%; min-width: var(--mw, 760px); height: auto; color: var(--ink); }
+figcaption { color: var(--muted); font-size: 14px; margin-top: 10px; max-width: 80ch; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 14px; color: var(--muted); margin: 6px 0 0; }
+.legend span::before { content: ""; display: inline-block; width: 14px; height: 14px; border-radius: 3px; margin-right: 6px; vertical-align: -2px; border: 1.5px solid var(--line); }
+.legend .l-t::before { background: var(--accent-soft); border-color: var(--accent); }
+.legend .l-n::before { background: var(--card); }
+.legend .l-d::before { background: var(--amber-soft); border-color: var(--amber); transform: rotate(45deg) scale(.8); }
+.legend .l-e::before { background: var(--warn-soft); border-color: var(--warn); }
+table { border-collapse: collapse; width: 100%; font-size: 14px; background: var(--card); }
+th, td { border: 1px solid var(--line); padding: 7px 10px; text-align: center; }
+th:first-child, td:first-child { text-align: left; }
+th { font-family: var(--display); font-weight: 600; background: var(--lane); }
+td.y { color: var(--accent); font-weight: 600; }
+td.no { color: var(--muted); }
+footer { max-width: 980px; margin: 0 auto; padding: 28px 20px 48px; color: var(--muted); font-size: 14px; }
+
+/* diagram vocabulary */
+svg text { font: 12.5px var(--body); fill: var(--ink); }
+svg .m { text-anchor: middle; }
+svg .e1 { text-anchor: end; }
+svg .b { font-weight: 600; }
+svg .lbl { font-size: 11px; fill: var(--muted); }
+svg .hd { font: 800 13px var(--display); }
+svg .n  { fill: var(--card); stroke: var(--line); stroke-width: 1.5; }
+svg .t  { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+svg .d  { fill: var(--amber-soft); stroke: var(--amber); stroke-width: 1.5; }
+svg .e  { fill: var(--warn-soft); stroke: var(--warn); stroke-width: 1.5; }
+svg .grp { fill: none; stroke: var(--accent); stroke-width: 1.3; stroke-dasharray: 5 4; }
+svg .lane { fill: var(--lane); stroke: var(--line); stroke-width: 1; }
+svg .ln { fill: none; stroke: var(--ink); stroke-width: 1.4; }
+svg .ld { fill: none; stroke: var(--ink); stroke-width: 1.4; stroke-dasharray: 5 3; }
+svg .life { stroke: var(--line); stroke-width: 1.2; stroke-dasharray: 3 4; }
+svg .er { fill: none; stroke: var(--muted); stroke-width: 1.4; }
+svg .eh { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+svg .fs { font-size: 11.5px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>MeetCircle: architecture and workflows</h1>
+  <p class="lead">How the finished system is built and how each user action moves through it. Every flow here matches the phase plan in PLAN.md, so each diagram doubles as the acceptance test for its phase.</p>
+  <div class="legend" aria-label="Legend">
+    <span class="l-t">Start / end</span><span class="l-n">Step</span><span class="l-d">Decision</span><span class="l-e">Rejected outcome</span>
+  </div>
+</header>
+
+<nav aria-label="Diagrams">
+  <ul>
+    <li><a href="#architecture">Architecture</a></li>
+    <li><a href="#roles">Roles</a></li>
+    <li><a href="#auth">Sign-in and guards</a></li>
+    <li><a href="#register">Event registration</a></li>
+    <li><a href="#volunteer">Volunteers</a></li>
+    <li><a href="#chat">Chat</a></li>
+    <li><a href="#prep">AI prep</a></li>
+    <li><a href="#lifecycle">Event lifecycle</a></li>
+    <li><a href="#data">Data model</a></li>
+  </ul>
+</nav>
+
+<main>
+
+<!-- 1 ARCHITECTURE -->
+<section id="architecture">
+  <h2>1. System architecture</h2>
+  <p class="sec-intro">Four kinds of user reach one React app. All traffic passes the backend checks before it touches the database, the AI service or stored files.</p>
+  <figure>
+    <div class="scroll">
+    <svg style="--mw:820px" viewBox="0 0 920 545" role="img" aria-label="Layered architecture: users, React frontend, Express and Socket.IO backend with security checks, then MongoDB, OpenAI and file storage.">
+      <defs><marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+      <!-- users -->
+      <rect class="n" x="20" y="16" width="190" height="40" rx="8"/><text class="m b" x="115" y="41">Participant</text>
+      <rect class="n" x="250" y="16" width="190" height="40" rx="8"/><text class="m b" x="345" y="41">Volunteer</text>
+      <rect class="n" x="480" y="16" width="190" height="40" rx="8"/><text class="m b" x="575" y="41">Core team</text>
+      <rect class="n" x="710" y="16" width="190" height="40" rx="8"/><text class="m b" x="805" y="41">Admin</text>
+      <path class="ln" d="M115 56V98" marker-end="url(#a1)"/><path class="ln" d="M345 56V98" marker-end="url(#a1)"/>
+      <path class="ln" d="M575 56V98" marker-end="url(#a1)"/><path class="ln" d="M805 56V98" marker-end="url(#a1)"/>
+      <!-- frontend -->
+      <rect class="grp" x="20" y="100" width="880" height="112" rx="12"/>
+      <text class="hd" x="36" y="120">React frontend</text>
+      <rect class="n" x="36" y="132" width="200" height="60" rx="8"/><text class="m b" x="136" y="157">Pages and routes</text><text class="m lbl" x="136" y="175">guarded by role</text>
+      <rect class="n" x="252" y="132" width="200" height="60" rx="8"/><text class="m b" x="352" y="157">AuthContext</text><text class="m lbl" x="352" y="175">token, user, role, logout</text>
+      <rect class="n" x="468" y="132" width="200" height="60" rx="8"/><text class="m b" x="568" y="157">Axios client</text><text class="m lbl" x="568" y="175">adds JWT, handles 401</text>
+      <rect class="n" x="684" y="132" width="200" height="60" rx="8"/><text class="m b" x="784" y="157">Socket.IO client</text><text class="m lbl" x="784" y="175">JWT in handshake</text>
+      <path class="ln" d="M568 212V248" marker-end="url(#a1)"/><text class="lbl" x="576" y="234">REST /api/* with Bearer JWT</text>
+      <path class="ln" d="M784 212V248" marker-end="url(#a1)"/><text class="lbl" x="792" y="234">WebSocket</text>
+      <!-- backend -->
+      <rect class="grp" x="20" y="250" width="880" height="172" rx="12"/>
+      <text class="hd" x="36" y="270">Express and Socket.IO backend</text>
+      <text class="lbl" x="36" y="292">REST request path</text>
+      <rect class="n" x="36" y="300" width="170" height="44" rx="8"/><text class="m b" x="121" y="319">Security layer</text><text class="m lbl" x="121" y="334">helmet, CORS, rate limit</text>
+      <rect class="n" x="226" y="300" width="130" height="44" rx="8"/><text class="m b" x="291" y="319">JWT check</text><text class="m lbl" x="291" y="334">protect</text>
+      <rect class="n" x="376" y="300" width="150" height="44" rx="8"/><text class="m b" x="451" y="319">Role check</text><text class="m lbl" x="451" y="334">authorize(roles)</text>
+      <rect class="n" x="546" y="300" width="110" height="44" rx="8"/><text class="m b" x="601" y="319">Validation</text><text class="m lbl" x="601" y="334">input rules</text>
+      <rect class="n" x="676" y="300" width="208" height="44" rx="8"/><text class="m b" x="780" y="319">Controllers, Services</text><text class="m lbl" x="780" y="334">business rules</text>
+      <path class="ln" d="M206 322H224" marker-end="url(#a1)"/><path class="ln" d="M356 322H374" marker-end="url(#a1)"/>
+      <path class="ln" d="M526 322H544" marker-end="url(#a1)"/><path class="ln" d="M656 322H674" marker-end="url(#a1)"/>
+      <text class="lbl" x="36" y="366">Real-time path</text>
+      <rect class="n" x="36" y="372" width="250" height="38" rx="8"/><text class="m" x="161" y="396">Socket auth: verify JWT on connect</text>
+      <rect class="n" x="306" y="372" width="230" height="38" rx="8"/><text class="m" x="421" y="396">joinRoom: check membership</text>
+      <rect class="n" x="556" y="372" width="170" height="38" rx="8"/><text class="m" x="641" y="396">Save, then emit</text>
+      <rect class="e" x="746" y="372" width="138" height="38" rx="8"/><text class="m" x="815" y="396">Error handler</text>
+      <path class="ln" d="M286 391H304" marker-end="url(#a1)"/><path class="ln" d="M536 391H554" marker-end="url(#a1)"/>
+      <!-- data -->
+      <path class="ln" d="M155 422V466" marker-end="url(#a1)"/><text class="lbl" x="163" y="448">Mongoose</text>
+      <path class="ln" d="M460 422V466" marker-end="url(#a1)"/><text class="lbl" x="468" y="448">event prep requests</text>
+      <path class="ln" d="M765 422V466" marker-end="url(#a1)"/><text class="lbl" x="773" y="448">multer, 20 MB limit</text>
+      <rect class="t" x="20" y="468" width="270" height="56" rx="8"/><text class="m b" x="155" y="492">MongoDB</text><text class="m lbl" x="155" y="510">users, events, registrations, chat</text>
+      <rect class="t" x="325" y="468" width="270" height="56" rx="8"/><text class="m b" x="460" y="492">OpenAI API</text><text class="m lbl" x="460" y="510">called server-side, key stays hidden</text>
+      <rect class="t" x="630" y="468" width="270" height="56" rx="8"/><text class="m b" x="765" y="492">File storage (uploads)</text><text class="m lbl" x="765" y="510">served to group members only</text>
+    </svg>
+    </div>
+    <figcaption>The browser never talks to MongoDB or OpenAI. Every REST call crosses five checks in order; every socket connection is authenticated before it can join a room.</figcaption>
+  </figure>
+</section>
+
+<!-- 2 ROLES -->
+<section id="roles">
+  <h2>2. Who can do what</h2>
+  <p class="sec-intro">Role checks run on the server for every action in this table. The frontend only hides buttons.</p>
+  <figure>
+    <div class="scroll">
+    <table>
+      <thead><tr><th>Action</th><th>Participant</th><th>Volunteer</th><th>Core</th><th>Admin</th></tr></thead>
+      <tbody>
+        <tr><td>Browse and search events</td><td class="y">Yes</td><td class="y">Yes</td><td class="y">Yes</td><td class="y">Yes</td></tr>
+        <tr><td>Register for an event, leave it</td><td class="y">Yes</td><td class="y">Yes</td><td class="y">Yes</td><td class="y">Yes</td></tr>
+        <tr><td>Apply to volunteer</td><td class="no">No</td><td class="y">Yes</td><td class="no">No</td><td class="no">No</td></tr>
+        <tr><td>Chat in an event group</td><td class="y">If registered</td><td class="y">If approved</td><td class="y">Yes</td><td class="y">Yes</td></tr>
+        <tr><td>Create events and groups</td><td class="no">No</td><td class="no">No</td><td class="y">Yes</td><td class="y">Yes</td></tr>
+        <tr><td>Edit or cancel an event</td><td class="no">No</td><td class="no">No</td><td class="y">Own events</td><td class="y">Any</td></tr>
+        <tr><td>Approve volunteers, mark attendance</td><td class="no">No</td><td class="no">No</td><td class="y">Own events</td><td class="y">Any</td></tr>
+        <tr><td>Delete chat messages, remove members</td><td class="no">No</td><td class="no">No</td><td class="y">Yes</td><td class="y">Yes</td></tr>
+        <tr><td>Use AI event prep</td><td class="no">No</td><td class="no">Read only</td><td class="y">Yes</td><td class="y">Yes</td></tr>
+        <tr><td>Promote or demote users</td><td class="no">No</td><td class="no">No</td><td class="no">No</td><td class="y">Yes</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <figcaption>New accounts are always participants. Volunteer status comes from applying to an event, and the core role can only be granted by the admin.</figcaption>
+  </figure>
+</section>
+
+<!-- 3 AUTH -->
+<section id="auth">
+  <h2>3. Sign-in and the guard on every request</h2>
+  <p class="sec-intro">Left: how an account is created and a token issued. Right: the checks every protected API call must pass, in order.</p>
+  <figure>
+    <div class="scroll">
+    <svg style="--mw:780px" viewBox="0 0 900 640" role="img" aria-label="Left: register then login flow issuing a JWT. Right: five checks on each protected request: token present, token valid, user exists, role allowed, member or owner.">
+      <defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+      <!-- left -->
+      <rect class="t" x="80" y="10" width="220" height="36" rx="18"/><text class="m" x="190" y="33">Visitor opens MeetCircle</text>
+      <path class="ln" d="M190 46V78" marker-end="url(#a2)"/>
+      <rect class="n" x="80" y="80" width="220" height="40" rx="8"/><text class="m" x="190" y="104">Register: name, email, password</text>
+      <path class="ln" d="M190 120V146" marker-end="url(#a2)"/>
+      <polygon class="d" points="190,148 300,184 190,220 80,184"/><text class="m" x="190" y="188">Valid, unique email?</text>
+      <path class="ln" d="M300 184H328" marker-end="url(#a2)"/><text class="lbl" x="306" y="177">No</text>
+      <rect class="e" x="330" y="166" width="160" height="36" rx="8"/><text class="m" x="410" y="189">Show error, retry</text>
+      <path class="ln" d="M190 220V248" marker-end="url(#a2)"/><text class="lbl" x="197" y="238">Yes</text>
+      <rect class="n" x="80" y="250" width="220" height="64" rx="8"/><text class="m" x="190" y="271">Create user, hash password</text><text class="m b" x="190" y="288">role = participant</text><text class="m lbl" x="190" y="304">any role sent by the client is ignored</text>
+      <path class="ln" d="M190 314V342" marker-end="url(#a2)"/>
+      <rect class="n" x="80" y="344" width="220" height="40" rx="8"/><text class="m" x="190" y="368">Login: email and password</text>
+      <path class="ln" d="M190 384V408" marker-end="url(#a2)"/>
+      <polygon class="d" points="190,410 300,446 190,482 80,446"/><text class="m" x="190" y="450">Credentials correct?</text>
+      <path class="ln" d="M300 446H328" marker-end="url(#a2)"/><text class="lbl" x="306" y="439">No</text>
+      <rect class="e" x="330" y="428" width="160" height="36" rx="8"/><text class="m" x="410" y="451">401 Invalid credentials</text>
+      <path class="ln" d="M190 482V510" marker-end="url(#a2)"/><text class="lbl" x="197" y="500">Yes</text>
+      <rect class="n" x="80" y="512" width="220" height="44" rx="8"/><text class="m" x="190" y="531">Issue JWT (7 days)</text><text class="m lbl" x="190" y="547">client stores token</text>
+      <path class="ln" d="M190 556V584" marker-end="url(#a2)"/>
+      <rect class="t" x="80" y="586" width="220" height="36" rx="18"/><text class="m" x="190" y="609">Open role-based menu</text>
+      <!-- right -->
+      <rect class="t" x="590" y="10" width="220" height="36" rx="18"/><text class="m" x="700" y="33">Any protected API call</text>
+      <path class="ln" d="M700 46V78" marker-end="url(#a2)"/>
+      <polygon class="d" points="700,79 800,115 700,151 600,115"/><text class="m" x="700" y="119">Bearer token sent?</text>
+      <path class="ln" d="M800 115H828" marker-end="url(#a2)"/><text class="lbl" x="806" y="108">No</text>
+      <rect class="e" x="830" y="101" width="60" height="28" rx="8"/><text class="m" x="860" y="119">401</text>
+      <path class="ln" d="M700 151V177" marker-end="url(#a2)"/><text class="lbl" x="707" y="170">Yes</text>
+      <polygon class="d" points="700,179 800,215 700,251 600,215"/><text class="m" x="700" y="219">JWT valid, not expired?</text>
+      <path class="ln" d="M800 215H828" marker-end="url(#a2)"/><text class="lbl" x="806" y="208">No</text>
+      <rect class="e" x="830" y="201" width="60" height="28" rx="8"/><text class="m" x="860" y="219">401</text>
+      <path class="ln" d="M700 251V277" marker-end="url(#a2)"/><text class="lbl" x="707" y="270">Yes</text>
+      <polygon class="d" points="700,279 800,315 700,351 600,315"/><text class="m" x="700" y="319">User still exists?</text>
+      <path class="ln" d="M800 315H828" marker-end="url(#a2)"/><text class="lbl" x="806" y="308">No</text>
+      <rect class="e" x="830" y="301" width="60" height="28" rx="8"/><text class="m" x="860" y="319">401</text>
+      <path class="ln" d="M700 351V377" marker-end="url(#a2)"/><text class="lbl" x="707" y="370">Yes</text>
+      <polygon class="d" points="700,379 800,415 700,451 600,415"/><text class="m" x="700" y="419">Role allowed?</text>
+      <path class="ln" d="M800 415H828" marker-end="url(#a2)"/><text class="lbl" x="806" y="408">No</text>
+      <rect class="e" x="830" y="401" width="60" height="28" rx="8"/><text class="m" x="860" y="419">403</text>
+      <path class="ln" d="M700 451V477" marker-end="url(#a2)"/><text class="lbl" x="707" y="470">Yes</text>
+      <polygon class="d" points="700,479 800,515 700,551 600,515"/><text class="m" x="700" y="519">Owner or member?</text>
+      <path class="ln" d="M800 515H828" marker-end="url(#a2)"/><text class="lbl" x="806" y="508">No</text>
+      <rect class="e" x="830" y="501" width="60" height="28" rx="8"/><text class="m" x="860" y="519">403</text>
+      <path class="ln" d="M700 551V577" marker-end="url(#a2)"/><text class="lbl" x="707" y="570">Yes</text>
+      <rect class="t" x="590" y="580" width="220" height="40" rx="8"/><text class="m" x="700" y="604">Controller runs, JSON reply</text>
+    </svg>
+    </div>
+    <figcaption>A 401 means "who are you?" and makes the frontend log out. A 403 means "you are known, but not allowed", so the user stays signed in and sees an access message.</figcaption>
+  </figure>
+</section>
+
+<!-- 4 REGISTRATION -->
+<section id="register">
+  <h2>4. Registering for an event</h2>
+  <p class="sec-intro">The seat check and the registration happen in one atomic database update, so two people clicking at the same moment cannot take the last seat together.</p>
+  <figure>
+    <div class="scroll">
+    <svg style="--mw:780px" viewBox="0 0 900 720" role="img" aria-label="Registration flow with four checks then an atomic seat update and chat group join; a separate cancel path on the right.">
+      <defs><marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+      <rect class="t" x="150" y="10" width="220" height="36" rx="18"/><text class="m" x="260" y="33">Participant opens event</text>
+      <path class="ln" d="M260 46V68" marker-end="url(#a3)"/>
+      <rect class="n" x="150" y="70" width="220" height="36" rx="8"/><text class="m" x="260" y="93">Clicks Register</text>
+      <path class="ln" d="M260 106V119" marker-end="url(#a3)"/>
+      <polygon class="d" points="260,121 370,155 260,189 150,155"/><text class="m" x="260" y="159">Logged in?</text>
+      <path class="ln" d="M370 155H398" marker-end="url(#a3)"/><text class="lbl" x="376" y="148">No</text>
+      <rect class="e" x="400" y="137" width="170" height="36" rx="8"/><text class="m" x="485" y="160">Redirect to login</text>
+      <path class="ln" d="M260 189V219" marker-end="url(#a3)"/><text class="lbl" x="267" y="209">Yes</text>
+      <polygon class="d" points="260,221 370,255 260,289 150,255"/><text class="m" x="260" y="259">Published, upcoming?</text>
+      <path class="ln" d="M370 255H398" marker-end="url(#a3)"/><text class="lbl" x="376" y="248">No</text>
+      <rect class="e" x="400" y="237" width="170" height="36" rx="8"/><text class="m" x="485" y="260">Registration closed</text>
+      <path class="ln" d="M260 289V319" marker-end="url(#a3)"/><text class="lbl" x="267" y="309">Yes</text>
+      <polygon class="d" points="260,321 370,355 260,389 150,355"/><text class="m" x="260" y="359">Seats left?</text>
+      <path class="ln" d="M370 355H398" marker-end="url(#a3)"/><text class="lbl" x="376" y="348">No</text>
+      <rect class="e" x="400" y="337" width="170" height="36" rx="8"/><text class="m" x="485" y="360">Event is full</text>
+      <path class="ln" d="M260 389V419" marker-end="url(#a3)"/><text class="lbl" x="267" y="409">Yes</text>
+      <polygon class="d" points="260,421 370,455 260,489 150,455"/><text class="m" x="260" y="459">Already registered?</text>
+      <path class="ln" d="M370 455H398" marker-end="url(#a3)"/><text class="lbl" x="376" y="448">Yes</text>
+      <rect class="e" x="400" y="437" width="170" height="36" rx="8"/><text class="m" x="485" y="460">Show "already joined"</text>
+      <path class="ln" d="M260 489V520" marker-end="url(#a3)"/><text class="lbl" x="267" y="510">No</text>
+      <rect class="n" x="150" y="522" width="220" height="64" rx="8"/><text class="m b" x="260" y="543">One atomic update</text><text class="m" x="260" y="560">Registration = confirmed</text><text class="m" x="260" y="576">seats left minus one</text>
+      <path class="ln" d="M260 586V614" marker-end="url(#a3)"/>
+      <rect class="n" x="150" y="616" width="220" height="40" rx="8"/><text class="m" x="260" y="640">Added to event chat group</text>
+      <path class="ln" d="M260 656V682" marker-end="url(#a3)"/>
+      <rect class="t" x="150" y="684" width="220" height="34" rx="17"/><text class="m" x="260" y="705">Event appears in My Events</text>
+      <!-- cancel path -->
+      <text class="hd" x="630" y="-2"> </text>
+      <rect class="t" x="630" y="10" width="220" height="36" rx="18"/><text class="m" x="740" y="33">Participant clicks Leave</text>
+      <path class="ln" d="M740 46V68" marker-end="url(#a3)"/>
+      <rect class="n" x="630" y="70" width="220" height="40" rx="8"/><text class="m" x="740" y="94">Registration becomes cancelled</text>
+      <path class="ln" d="M740 110V138" marker-end="url(#a3)"/>
+      <rect class="n" x="630" y="140" width="220" height="40" rx="8"/><text class="m" x="740" y="164">Seat returned to the event</text>
+      <path class="ln" d="M740 180V208" marker-end="url(#a3)"/>
+      <rect class="n" x="630" y="210" width="220" height="40" rx="8"/><text class="m" x="740" y="234">Removed from chat group</text>
+      <path class="ln" d="M740 250V278" marker-end="url(#a3)"/>
+      <rect class="t" x="630" y="280" width="220" height="36" rx="18"/><text class="m" x="740" y="303">Full event reopens</text>
+    </svg>
+    </div>
+    <figcaption>Left: the join path with its four rejections. Right: leaving an event undoes every effect of joining, including the seat and the chat membership.</figcaption>
+  </figure>
+</section>
+
+<!-- 5 VOLUNTEER -->
+<section id="volunteer">
+  <h2>5. Volunteer approval</h2>
+  <p class="sec-intro">A volunteer's request waits as pending until the core team decides. Only confirmed volunteers appear in lists, join the volunteer channel and see the prep plan.</p>
+  <figure>
+    <div class="scroll">
+    <svg style="--mw:780px" viewBox="0 0 900 670" role="img" aria-label="Swimlane flow: volunteer applies, system records pending, core approves or rejects, system updates status, volunteer sees result, core marks attendance and exports CSV.">
+      <defs><marker id="a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+      <rect class="lane" x="0" y="0" width="300" height="670"/><rect class="lane" x="300" y="0" width="300" height="670" style="fill:var(--card)"/><rect class="lane" x="600" y="0" width="300" height="670"/>
+      <text class="m hd" x="150" y="26">Volunteer</text><text class="m hd" x="450" y="26">System</text><text class="m hd" x="750" y="26">Core team</text>
+      <rect class="n" x="30" y="60" width="240" height="40" rx="8"/><text class="m" x="150" y="84">Opens event, clicks Volunteer</text>
+      <path class="ln" d="M150 100V155H328" marker-end="url(#a4)"/>
+      <rect class="n" x="330" y="130" width="240" height="50" rx="8"/><text class="m" x="450" y="152">Create Registration</text><text class="m lbl" x="450" y="168">type = volunteer, status = pending</text>
+      <path class="ln" d="M450 180V230H628" marker-end="url(#a4)"/>
+      <rect class="n" x="630" y="210" width="240" height="40" rx="8"/><text class="m" x="750" y="234">Reviews the Pending tab</text>
+      <path class="ln" d="M750 250V272" marker-end="url(#a4)"/>
+      <polygon class="d" points="750,274 850,310 750,346 650,310"/><text class="m" x="750" y="314">Approve?</text>
+      <path class="ln" d="M650 310H450V378" marker-end="url(#a4)"/><text class="lbl" x="600" y="303">Yes</text>
+      <rect class="n" x="330" y="380" width="240" height="56" rx="8"/><text class="m" x="450" y="404">status = confirmed</text><text class="m lbl" x="450" y="422">notify, add to volunteer channel</text>
+      <path class="ln" d="M750 346V490H572" marker-end="url(#a4)"/><text class="lbl" x="757" y="372">No</text>
+      <rect class="e" x="330" y="460" width="240" height="60" rx="8"/><text class="m" x="450" y="486">status = rejected</text><text class="m lbl" x="450" y="504">notify volunteer</text>
+      <path class="ln" d="M330 408H150V560" marker-end="url(#a4)"/><path class="ln" d="M330 490H150"/>
+      <rect class="n" x="30" y="562" width="240" height="40" rx="8"/><text class="m" x="150" y="586">Sees result in My Events</text>
+      <path class="ln" d="M270 582H628" marker-end="url(#a4)"/><text class="m lbl" x="450" y="574">event day</text>
+      <rect class="n" x="630" y="562" width="240" height="40" rx="8"/><text class="m" x="750" y="586">Marks attendance</text>
+      <path class="ln" d="M750 602V622" marker-end="url(#a4)"/>
+      <rect class="t" x="630" y="624" width="240" height="34" rx="17"/><text class="m" x="750" y="645">Exports attendee CSV</text>
+    </svg>
+    </div>
+    <figcaption>Each lane is an actor. The core team is the only lane that makes a decision; the system lane records the outcome and sends the notification.</figcaption>
+  </figure>
+</section>
+
+<!-- 6 CHAT -->
+<section id="chat">
+  <h2>6. Secure chat</h2>
+  <p class="sec-intro">The server decides who a sender is and who may join. Nothing about identity or membership is taken from what the browser claims.</p>
+  <figure>
+    <div class="scroll">
+    <svg style="--mw:780px" viewBox="0 0 900 690" role="img" aria-label="Sequence diagram: connect with JWT, join room after membership check, send message saved then broadcast, core deletes a message.">
+      <defs><marker id="a5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+      <path class="life" d="M110 44V680"/><path class="life" d="M340 44V680"/><path class="life" d="M570 44V680"/><path class="life" d="M800 44V680"/>
+      <rect class="t" x="40" y="10" width="140" height="34" rx="8"/><text class="m b" x="110" y="32">Browser</text>
+      <rect class="t" x="270" y="10" width="140" height="34" rx="8"/><text class="m b" x="340" y="32">Socket.IO server</text>
+      <rect class="t" x="500" y="10" width="140" height="34" rx="8"/><text class="m b" x="570" y="32">MongoDB</text>
+      <rect class="t" x="730" y="10" width="140" height="34" rx="8"/><text class="m b" x="800" y="32">Other members</text>
+      <path class="ln" d="M110 84H338" marker-end="url(#a5)"/><text class="m lbl" x="225" y="77">1 connect, JWT in handshake</text>
+      <rect class="n" x="240" y="104" width="200" height="30" rx="6"/><text class="m" x="340" y="123">verify JWT, set socket.user</text>
+      <path class="ln" d="M110 172H338" marker-end="url(#a5)"/><text class="m lbl" x="225" y="165">2 joinRoom(groupId)</text>
+      <path class="ln" d="M340 212H568" marker-end="url(#a5)"/><text class="m lbl" x="455" y="205">3 is user a member?</text>
+      <path class="ld" d="M570 250H342" marker-end="url(#a5)"/><text class="m lbl" x="455" y="243">yes or no</text>
+      <path class="ld" d="M340 290H112" marker-end="url(#a5)"/><text class="m lbl" x="225" y="283">4 joined, or rejected</text>
+      <path class="ln" d="M110 340H338" marker-end="url(#a5)"/><text class="m lbl" x="225" y="333">5 sendMessage(text)</text>
+      <text class="m lbl" x="225" y="357">sender comes from the token</text>
+      <path class="ln" d="M340 396H568" marker-end="url(#a5)"/><text class="m lbl" x="455" y="389">6 save Message</text>
+      <path class="ld" d="M570 432H342" marker-end="url(#a5)"/><text class="m lbl" x="455" y="425">saved</text>
+      <path class="ln" d="M340 480H798" marker-end="url(#a5)"/><text class="m lbl" x="690" y="473">7 emit message to the room</text>
+      <path class="ln" d="M340 506H112" marker-end="url(#a5)"/><text class="m lbl" x="225" y="499">emit to sender</text>
+      <path class="life" d="M10 536H890"/><text class="lbl" x="16" y="552">Core team moderates</text>
+      <path class="ln" d="M110 584H338" marker-end="url(#a5)"/><text class="m lbl" x="225" y="577">8 deleteMessage (core only)</text>
+      <path class="ln" d="M340 624H568" marker-end="url(#a5)"/><text class="m lbl" x="455" y="617">9 delete record, remove file</text>
+      <path class="ln" d="M340 664H798" marker-end="url(#a5)"/><text class="m lbl" x="570" y="657">10 emit messageDeleted</text>
+    </svg>
+    </div>
+    <figcaption>Order matters at step 6: the message is saved first and broadcast second, so nobody sees a message that was not stored. Dashed arrows are replies.</figcaption>
+  </figure>
+</section>
+
+<!-- 7 AI PREP -->
+<section id="prep">
+  <h2>7. AI event prep</h2>
+  <p class="sec-intro">Only core members can generate a plan. If no API key is set, the page says so instead of pretending to be AI.</p>
+  <figure>
+    <div class="scroll">
+    <svg style="--mw:700px" viewBox="0 0 760 740" role="img" aria-label="AI prep flow: core enters event details, server checks, API key decision, OpenAI call or static template, review and refine, save and link, visible to creator, core and approved volunteers, download.">
+      <defs><marker id="a6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+      <rect class="t" x="180" y="10" width="240" height="36" rx="18"/><text class="m" x="300" y="33">Core opens Event Prep</text>
+      <path class="ln" d="M300 46V68" marker-end="url(#a6)"/>
+      <rect class="n" x="180" y="70" width="240" height="44" rx="8"/><text class="m" x="300" y="89">Enters event name and details</text><text class="m lbl" x="300" y="105">optionally picks an event</text>
+      <path class="ln" d="M300 114V138" marker-end="url(#a6)"/>
+      <rect class="n" x="180" y="140" width="240" height="44" rx="8"/><text class="m" x="300" y="159">Server checks role = core,</text><text class="m" x="300" y="175">input length, rate limit</text>
+      <path class="ln" d="M420 162H468" marker-end="url(#a6)"/><text class="lbl" x="428" y="155">fails</text>
+      <rect class="e" x="470" y="146" width="170" height="32" rx="8"/><text class="m" x="555" y="166">403, 400 or 429</text>
+      <path class="ln" d="M300 184V210" marker-end="url(#a6)"/>
+      <polygon class="d" points="300,212 420,252 300,292 180,252"/><text class="m" x="300" y="256">API key set?</text>
+      <path class="ln" d="M420 252H468" marker-end="url(#a6)"/><text class="lbl" x="428" y="245">No</text>
+      <rect class="n" x="470" y="230" width="250" height="44" rx="8"/><text class="m" x="595" y="249">Show "AI not configured"</text><text class="m lbl" x="595" y="265">plus one static template</text>
+      <path class="ln" d="M300 292V322" marker-end="url(#a6)"/><text class="lbl" x="307" y="313">Yes</text>
+      <rect class="n" x="180" y="324" width="240" height="44" rx="8"/><text class="m" x="300" y="343">Server calls OpenAI</text><text class="m lbl" x="300" y="359">key never reaches the browser</text>
+      <path class="ln" d="M300 368V398" marker-end="url(#a6)"/>
+      <rect class="n" x="180" y="400" width="240" height="36" rx="8"/><text class="m" x="300" y="423">Markdown blueprint returned</text>
+      <path class="ln" d="M595 274V418H422" marker-end="url(#a6)"/>
+      <path class="ln" d="M300 436V464" marker-end="url(#a6)"/>
+      <rect class="n" x="180" y="466" width="240" height="44" rx="8"/><text class="m" x="300" y="485">Core reviews and refines</text><text class="m lbl" x="300" y="501">chat keeps the last 24 messages</text>
+      <path class="ln" d="M300 510V538" marker-end="url(#a6)"/>
+      <rect class="n" x="180" y="540" width="240" height="36" rx="8"/><text class="m" x="300" y="563">Saves and links to an event</text>
+      <path class="ln" d="M300 576V604" marker-end="url(#a6)"/>
+      <rect class="n" x="180" y="606" width="240" height="44" rx="8"/><text class="m" x="300" y="625">Visible to creator, core and</text><text class="m" x="300" y="641">approved volunteers of that event</text>
+      <path class="ln" d="M300 650V678" marker-end="url(#a6)"/>
+      <rect class="t" x="180" y="680" width="240" height="36" rx="18"/><text class="m" x="300" y="703">Download as PDF or Markdown</text>
+    </svg>
+    </div>
+    <figcaption>The list view and the open view use the same visibility rule, which fixes today's bug where volunteers see plans they cannot open.</figcaption>
+  </figure>
+</section>
+
+<!-- 8 LIFECYCLE -->
+<section id="lifecycle">
+  <h2>8. Event lifecycle</h2>
+  <p class="sec-intro">Registration is open only while an event is Published. The status changes automatically as seats fill and dates pass.</p>
+  <figure>
+    <div class="scroll">
+    <svg style="--mw:700px" viewBox="0 0 760 275" role="img" aria-label="State diagram: Draft to Published to Ongoing to Completed; Published and Full switch on seat count; Published or Full can be Cancelled.">
+      <defs><marker id="a7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+      <rect class="n" x="10" y="100" width="110" height="40" rx="20"/><text class="m b" x="65" y="125">Draft</text>
+      <rect class="t" x="200" y="100" width="130" height="40" rx="20"/><text class="m b" x="265" y="125">Published</text>
+      <rect class="n" x="410" y="100" width="120" height="40" rx="20"/><text class="m b" x="470" y="125">Ongoing</text>
+      <rect class="t" x="610" y="100" width="130" height="40" rx="20"/><text class="m b" x="675" y="125">Completed</text>
+      <rect class="d" x="200" y="210" width="130" height="40" rx="20"/><text class="m b" x="265" y="235">Full</text>
+      <rect class="e" x="610" y="10" width="130" height="40" rx="20"/><text class="m b" x="675" y="35">Cancelled</text>
+      <path class="ln" d="M120 120H198" marker-end="url(#a7)"/><text class="m lbl" x="160" y="112">publish</text>
+      <path class="ln" d="M330 120H408" marker-end="url(#a7)"/><text class="m lbl" x="370" y="112">start date</text>
+      <path class="ln" d="M530 120H608" marker-end="url(#a7)"/><text class="m lbl" x="570" y="112">end date</text>
+      <path class="ln" d="M240 140V208" marker-end="url(#a7)"/><text class="e1 lbl" x="234" y="180">seats = 0</text>
+      <path class="ln" d="M290 210V142" marker-end="url(#a7)"/><text class="lbl" x="296" y="180">seat frees up</text>
+      <path class="ln" d="M330 230H470V142" marker-end="url(#a7)"/><text class="lbl" x="352" y="223">start date</text>
+      <path class="ln" d="M265 100V30H608" marker-end="url(#a7)"/><text class="m lbl" x="440" y="22">core or admin cancels (from Published or Full)</text>
+      <text class="m lbl" x="675" y="165">attendance and feedback open</text>
+    </svg>
+    </div>
+    <figcaption>A cancelled event notifies every confirmed member and closes its chat group to new messages.</figcaption>
+  </figure>
+</section>
+
+<!-- 9 DATA -->
+<section id="data">
+  <h2>9. Data model</h2>
+  <p class="sec-intro">Registration is the join table that replaces today's participants array. It carries the type, status and attendance that make volunteers, seat counts and attendance possible.</p>
+  <figure>
+    <div class="scroll">
+    <svg style="--mw:800px" viewBox="0 -24 900 484" role="img" aria-label="Entity relationship diagram: User, Event, Registration, Group, Message and EventPrep with one-to-many links.">
+      <!-- User -->
+      <rect class="n" x="20" y="20" width="210" height="136" rx="6"/><rect class="eh" x="20" y="20" width="210" height="28" rx="6"/><text class="b" x="32" y="39">User</text>
+      <text class="fs" x="32" y="66">_id</text><text class="fs" x="32" y="84">name</text><text class="fs" x="32" y="102">email (unique)</text><text class="fs" x="32" y="120">passwordHash</text><text class="fs" x="32" y="138">role</text><text class="fs" x="32" y="156" style="fill:var(--muted)"> </text>
+      <!-- Event -->
+      <rect class="n" x="345" y="20" width="210" height="190" rx="6"/><rect class="eh" x="345" y="20" width="210" height="28" rx="6"/><text class="b" x="357" y="39">Event</text>
+      <text class="fs" x="357" y="66">_id</text><text class="fs" x="357" y="84">title, description</text><text class="fs" x="357" y="102">category (fixed list)</text><text class="fs" x="357" y="120">startDate, endDate</text><text class="fs" x="357" y="138">location, capacity</text><text class="fs" x="357" y="156">status</text><text class="fs" x="357" y="174">createdBy → User</text>
+      <!-- Registration -->
+      <rect class="n" x="670" y="20" width="210" height="154" rx="6"/><rect class="eh" x="670" y="20" width="210" height="28" rx="6"/><text class="b" x="682" y="39">Registration</text>
+      <text class="fs" x="682" y="66">_id</text><text class="fs" x="682" y="84">event → Event</text><text class="fs" x="682" y="102">user → User</text><text class="fs" x="682" y="120">type: participant | volunteer</text><text class="fs" x="682" y="138">status, attended</text><text class="fs" x="682" y="156" style="fill:var(--muted)">unique (event, user)</text>
+      <!-- EventPrep -->
+      <rect class="n" x="20" y="290" width="210" height="118" rx="6"/><rect class="eh" x="20" y="290" width="210" height="28" rx="6"/><text class="b" x="32" y="309">EventPrep</text>
+      <text class="fs" x="32" y="336">_id, title</text><text class="fs" x="32" y="354">blueprint (Markdown)</text><text class="fs" x="32" y="372">event → Event</text><text class="fs" x="32" y="390">createdBy → User</text>
+      <!-- Group -->
+      <rect class="n" x="345" y="290" width="210" height="82" rx="6"/><rect class="eh" x="345" y="290" width="210" height="28" rx="6"/><text class="b" x="357" y="309">Group</text>
+      <text class="fs" x="357" y="336">event → Event (unique)</text><text class="fs" x="357" y="354">members → User[]</text>
+      <!-- Message -->
+      <rect class="n" x="670" y="290" width="210" height="136" rx="6"/><rect class="eh" x="670" y="290" width="210" height="28" rx="6"/><text class="b" x="682" y="309">Message</text>
+      <text class="fs" x="682" y="336">_id</text><text class="fs" x="682" y="354">group → Group</text><text class="fs" x="682" y="372">sender → User</text><text class="fs" x="682" y="390">text</text><text class="fs" x="682" y="408">fileUrl, fileType</text>
+      <!-- links -->
+      <path class="er" d="M230 100H345"/><text class="m lbl" x="288" y="93">creates 1:N</text>
+      <path class="er" d="M555 100H670"/><text class="m lbl" x="612" y="93">has 1:N</text>
+      <path class="er" d="M125 20V0H775V20"/><text class="m lbl" x="450" y="-6">registers 1:N (User to Registration)</text>
+      <path class="er" d="M450 210V290"/><text class="lbl" x="458" y="256">1:1, created with the event</text>
+      <path class="er" d="M555 331H670"/><text class="m lbl" x="612" y="324">has 1:N</text>
+      <path class="er" d="M125 156V290"/><text class="lbl" x="133" y="226">writes 1:N</text>
+      <path class="er" d="M230 320H300V250H380V210"/><text class="lbl" x="236" y="313">plans 1:N</text>
+    </svg>
+    </div>
+    <figcaption>A field marked with an arrow stores a reference to another collection. Lines show the main relationships; Message also references its sender in User.</figcaption>
+  </figure>
+</section>
+
+</main>
+<footer>Phases that build each diagram: architecture and guards (0 to 1), registration and lifecycle (2), volunteers (4), chat (5), AI prep (6). See PLAN.md.</footer>
+</body>
+</html>
