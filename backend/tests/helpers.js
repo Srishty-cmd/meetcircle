@@ -13,7 +13,8 @@ const PASSWORD = 'Passw0rd!';
 let counter = 0;
 
 const connect = async () => {
-  await mongoose.connect(process.env.MONGO_URI);
+  // Jest cannot run the driver's dynamic import('os'), so the os module is handed over directly.
+  await mongoose.connect(process.env.MONGO_URI, { runtimeAdapters: { os: require('os') } });
 };
 
 // Empties the test database and rebuilds the unique indexes the app relies on.
