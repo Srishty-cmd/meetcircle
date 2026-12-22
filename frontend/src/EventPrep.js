@@ -198,7 +198,7 @@ function EventPrep({ apiBase, getToken, getErrorMessage, currentUser, onNavigate
   };
 
   const tokenPresent = Boolean(getToken());
-  const isCore = currentUser?.role === 'core';
+  const isCore = ['core', 'admin'].includes(currentUser?.role);
   const isParticipant = currentUser?.role === 'participant';
   const roleName = currentUser?.role || 'user';
 

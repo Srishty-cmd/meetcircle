@@ -178,7 +178,7 @@ function Groups({ apiBase, getToken, getErrorMessage, currentUser, onNavigateLog
   };
 
   const rawRole = String(currentUser?.role || '').toLowerCase();
-  const isCore = rawRole === 'core';
+  const isCore = ['core', 'admin'].includes(rawRole);
   const isParticipant = rawRole === 'participant';
 
   if (!currentUser) {

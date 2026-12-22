@@ -5,6 +5,9 @@ import Home from "./Home";
 import Landing from "./Landing";
 import EventPrep from "./EventPrep";
 import Groups from "./Groups";
+import AdminUsers from "./AdminUsers";
+import { API_BASE, getStoredToken } from "./api/client";
+import { useAuth } from "./context/AuthContext";
 
 const PATH_TO_PAGE = {
   "/": "landing",
@@ -14,16 +17,8 @@ const PATH_TO_PAGE = {
   "/dashboard": "dashboard",
   "/event-prep": "eventPrep",
   "/chatbox": "chatbox",
+  "/admin/users": "adminUsers",
 };
-
-/**
- * Dev: default "" → requests go to `/api/...` on the CRA dev server and proxy to port 5000 (package.json "proxy").
- * Production build: default `http://localhost:5000` unless REACT_APP_API_BASE is set (use that for deployed APIs).
- */
-const API_BASE =
-  process.env.NODE_ENV === "development"
-    ? process.env.REACT_APP_API_BASE ?? `http://${window.location.hostname}:5000`
-    : process.env.REACT_APP_API_BASE ?? "";
 
 function toDateInputValue(val) {
   if (!val) return "";
@@ -37,12 +32,6 @@ function formatEventDate(val) {
   return Number.isNaN(d.getTime())
     ? String(val)
     : d.toLocaleDateString(undefined, { dateStyle: "medium" });
-}
-
-function getStoredToken() {
-  const t = localStorage.getItem("token");
-  if (!t || t === "null" || t === "undefined") return null;
-  return t;
 }
 
 function normalizePathname(pathname) {
@@ -75,27 +64,6 @@ function App() {
     else setCurrentPage("landing");
   }, [location.pathname, location.search, location.hash, navigate]);
 
-  useEffect(() => {
-    const token = getStoredToken();
-    if (!token || localStorage.getItem("user")) return;
-    let cancelled = false;
-    axios
-      .get(`${API_BASE}/api/auth/me`, {
-        headers: { Authorization: `Bearer ${token}` },
-      })
-      .then((res) => {
-        if (cancelled) return;
-        localStorage.setItem("user", JSON.stringify(res.data));
-        setCurrentUser(res.data);
-      })
-      .catch(() => {
-        localStorage.removeItem("token");
-        localStorage.removeItem("user");
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
   const [darkMode, setDarkMode] = useState(() => {
     return localStorage.getItem("theme") === "dark";
   });
@@ -144,7 +112,6 @@ function App() {
     name: "",
     email: "",
     password: "",
-    role: "volunteer",
   });
   const [registerMessage, setRegisterMessage] = useState(null);
   const [loadingRegister, setLoadingRegister] = useState(false);
@@ -166,14 +133,7 @@ function App() {
   const [createMessage, setCreateMessage] = useState(null);
   const [loadingCreate, setLoadingCreate] = useState(false);
 
-  const [currentUser, setCurrentUser] = useState(() => {
-    try {
-      const raw = localStorage.getItem("user");
-      return raw ? JSON.parse(raw) : null;
-    } catch {
-      return null;
-    }
-  });
+  const { user: currentUser, login: authLogin, logout: authLogout } = useAuth();
 
   const [dashboardExpandedId, setDashboardExpandedId] = useState(null);
   const [dashboardShowParticipantsId, setDashboardShowParticipantsId] = useState(null);
@@ -258,11 +218,7 @@ function App() {
         loginForm
       );
 
-      localStorage.setItem("token", res.data.token);
-      if (res.data.user) {
-        localStorage.setItem("user", JSON.stringify(res.data.user));
-        setCurrentUser(res.data.user);
-      }
+      authLogin(res.data.token, res.data.user);
       setLoginMessage({ type: "success", text: "Login Successful!" });
 
       setTimeout(() => {
@@ -301,7 +257,6 @@ function App() {
         name: "",
         email: "",
         password: "",
-        role: "volunteer",
       });
       setTimeout(() => {
         setAuthMode("login");
@@ -509,19 +464,9 @@ function App() {
           <small style={{ display: "block", marginBottom: "15px", color: "#64748b", fontSize: "0.85em" }}>
             Password must be at least 8 characters long, include an uppercase letter, a lowercase letter, a number, and a special character.
           </small>
-          <label htmlFor="register-role">Role</label>
-          <select
-            id="register-role"
-            value={registerForm.role}
-            onChange={(e) =>
-              setRegisterForm({ ...registerForm, role: e.target.value })
-            }
-            style={{ width: "100%", padding: "10px", marginBottom: "15px", borderRadius: "10px", border: "1px solid #cbd5e1", outline: "none", fontFamily: "inherit" }}
-          >
-            <option value="volunteer">General Volunteer</option>
-            <option value="core">Core Team</option>
-            <option value="participant">Participant</option>
-          </select>
+          <small style={{ display: "block", marginBottom: "15px", color: "#64748b", fontSize: "0.85em" }}>
+            New accounts start as participants. An admin can promote you to volunteer or core.
+          </small>
           <button type="submit" disabled={loadingRegister}>
             {loadingRegister ? "Registering..." : "Register"}
           </button>
@@ -567,7 +512,7 @@ function App() {
       );
     }
 
-    if (currentUser?.role !== "core") {
+    if (!["core", "admin"].includes(currentUser?.role)) {
       return (
         <section className="page-section narrow">
           <h2 className="page-title">Create Event</h2>
@@ -831,7 +776,7 @@ function App() {
               const editing =
                 dashboardEdit && String(dashboardEdit._id) === String(id);
               const owner = isOwner(ev);
-              const isCore = currentUser?.role === "core";
+              const isCore = ["core", "admin"].includes(currentUser?.role);
 
               return (
                 <div key={id} className="event-card dashboard-event-card">
@@ -1122,6 +1067,8 @@ function App() {
             onNavigateLogin={() => navigate("/login")}
           />
         );
+      case "adminUsers":
+        return <AdminUsers onNavigateLogin={() => navigate("/login")} />;
       case "chatbox":
         return (
           <Groups
@@ -1166,9 +1113,6 @@ function App() {
             <button type="button" onClick={() => setDarkMode(!darkMode)}>
               {darkMode ? "☀️ Light" : "🌙 Dark"}
             </button>
-            <button type="button" onClick={() => navigate("/login")}>
-              Login
-            </button>
             <button type="button" onClick={() => navigate("/home")}>
               Home
             </button>
@@ -1184,6 +1128,26 @@ function App() {
             <button type="button" onClick={() => navigate("/chatbox")}>
               Chatbox
             </button>
+            {currentUser?.role === "admin" && (
+              <button type="button" onClick={() => navigate("/admin/users")}>
+                Users
+              </button>
+            )}
+            {currentUser ? (
+              <button
+                type="button"
+                onClick={() => {
+                  authLogout();
+                  navigate("/login");
+                }}
+              >
+                Logout ({currentUser.name})
+              </button>
+            ) : (
+              <button type="button" onClick={() => navigate("/login")}>
+                Login
+              </button>
+            )}
           </div>
         </nav>
       )}
