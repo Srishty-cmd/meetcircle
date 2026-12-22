@@ -6,6 +6,7 @@ const {
   getEventById,
   getJoinedEvents,
   getMyEvents,
+  getManagedEvents,
   joinEvent,
   leaveEvent,
   updateEvent,
@@ -55,6 +56,7 @@ router.get('/', optionalAuth, getEvents);
 // Logged-in lists (must come before '/:id')
 router.get('/my-events', protect, getMyEvents);
 router.get('/joined-events', protect, getJoinedEvents);
+router.get('/managed', protect, authorize('core', 'admin'), getManagedEvents);
 
 router.get('/:id', optionalAuth, [idParam('id')], validate, getEventById);
 

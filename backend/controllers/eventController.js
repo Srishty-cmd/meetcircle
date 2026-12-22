@@ -190,6 +190,14 @@ const getMyEvents = asyncHandler(async (req, res) => {
   res.status(200).json(await attachRegistrants(events, req.user));
 });
 
+// Events a core member manages: their own. An admin manages every event.
+const getManagedEvents = asyncHandler(async (req, res) => {
+  await completeFinishedEvents();
+  const filter = req.user.role === 'admin' ? {} : { createdBy: req.user._id };
+  const events = await populateEvent(Event.find(filter).sort({ date: -1 }));
+  res.status(200).json(await attachRegistrants(events, req.user));
+});
+
 const getJoinedEvents = asyncHandler(async (req, res) => {
   await completeFinishedEvents();
   const regs = await Registration.find({ user: req.user._id, status: 'confirmed' }).lean();
@@ -272,6 +280,7 @@ module.exports = {
   joinEvent,
   leaveEvent,
   getMyEvents,
+  getManagedEvents,
   getJoinedEvents,
   updateEvent,
   deleteEvent,
