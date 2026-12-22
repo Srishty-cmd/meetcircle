@@ -23,8 +23,8 @@ frontend/src/  api/ context/ components/ pages/ routes/ styles/
 | 4 Volunteer workflow | Done |
 | 5 Secure chat | Done |
 | 6 AI prep | Done |
-| 7 Tests and docs | Next |
-| 8 Extras | Optional |
+| 7 Tests and docs | Done |
+| 8 Extras | Optional, next if wanted |
 | 9 Deploy and report | Todo |
 
 Work happens on the `refactor` branch; commits are pushed after every 5 changed files and at the end of each phase.
